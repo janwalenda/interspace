@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Interspace\Controller\Serializer;
+
+use DateTimeImmutable;
+use DateTimeInterface;
+use DateTimeZone;
+use OCA\Interspace\Db\Participant;
+use OCA\Interspace\Db\Reservation;
+use OCA\Interspace\Domain\Enum\ParticipantRole;
+use OCA\Interspace\ResponseDefinitions;
+use OCA\Interspace\Service\OccupancyEntry;
+use OCA\Interspace\Service\SeriesSnapshot;
+
+/**
+ * Converts reservations into their API representation. Times are ISO 8601 in UTC.
+ *
+ * @psalm-import-type InterspaceOccupancy from ResponseDefinitions
+ * @psalm-import-type InterspaceReservation from ResponseDefinitions
+ */
+final class ReservationSerializer {
+	/**
+	 * @return InterspaceOccupancy
+	 */
+	public function occupancy(OccupancyEntry $entry): array {
+		return [
+			'id' => $entry->reservationId,
+			'seriesId' => $entry->seriesId,
+			'resourceIds' => $entry->resourceIds,
+			'start' => self::time($entry->start),
+			'end' => self::time($entry->end),
+			'status' => $entry->status->key(),
+			'isRecurring' => $entry->isRecurring,
+			'reference' => $entry->reference,
+			'title' => $entry->title,
+			'owner' => $entry->ownerUid,
+			'isOwner' => $entry->isOwner,
+			'canEdit' => $entry->canEdit,
+		];
+	}
+
+	/**
+	 * @return InterspaceReservation
+	 */
+	public function reservation(Reservation $reservation, SeriesSnapshot $snapshot, bool $canEdit): array {
+		$series = $snapshot->series;
+		$recurrence = $series->getRecurrence();
+		/** @var array<string, mixed>|null $recurrenceData */
+		$recurrenceData = $recurrence === null ? null : json_decode($recurrence, true, flags: JSON_THROW_ON_ERROR);
+		$userIds = static fn (ParticipantRole $role): array => array_values(array_filter(array_map(
+			static fn (Participant $p): ?string => $p->getUserId(),
+			$snapshot->participantsWithRole($role),
+		), static fn (?string $id): bool => $id !== null));
+
+		return [
+			'id' => $reservation->getId(),
+			'seriesId' => $series->getId(),
+			'reference' => $series->getReference(),
+			'title' => $series->getTitle(),
+			'description' => $series->getDescription(),
+			'start' => self::time($reservation->getStartsAt()),
+			'end' => self::time($reservation->getEndsAt()),
+			'status' => $series->getReservationStatus()->key(),
+			'resourceIds' => $snapshot->resourceIds,
+			'recurrence' => $recurrenceData,
+			'occurrences' => count($snapshot->reservations),
+			'owner' => $series->getOwnerUid(),
+			'participants' => $userIds(ParticipantRole::Participant),
+			'invitees' => $userIds(ParticipantRole::Invitee),
+			'guests' => array_map(
+				static fn (Participant $p): array => ['email' => $p->getEmail() ?? '', 'name' => $p->getDisplayName()],
+				$snapshot->participantsWithRole(ParticipantRole::Guest),
+			),
+			'canEdit' => $canEdit,
+		];
+	}
+
+	private static function time(int $timestamp): string {
+		return (new DateTimeImmutable('@' . $timestamp))->setTimezone(new DateTimeZone('UTC'))->format(DateTimeInterface::ATOM);
+	}
+}

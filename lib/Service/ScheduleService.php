@@ -36,8 +36,6 @@ use OCP\IDBConnection;
 final class ScheduleService {
 	use TTransactional;
 
-	private const FALLBACK_TIMEZONE = 'UTC';
-
 	/**
 	 * @psalm-api instantiated by the Nextcloud DI container
 	 */
@@ -136,9 +134,8 @@ final class ScheduleService {
 	 */
 	public function generateSlots(int $scheduleId, string $firstDay, int $days): array {
 		$schedule = $this->find($scheduleId);
-		$timezone = $schedule->getTimezone();
 		try {
-			return $this->generator->generate($this->loadLayout($scheduleId), new DateTimeZone($timezone === '' ? self::FALLBACK_TIMEZONE : $timezone), $firstDay, $days);
+			return $this->generator->generate($this->loadLayout($scheduleId), new DateTimeZone($schedule->timeZoneName()), $firstDay, $days);
 		} catch (InvalidSlotLayoutException $e) {
 			throw ValidationException::single('from', InputReader::CODE_INVALID, $e->getMessage());
 		}

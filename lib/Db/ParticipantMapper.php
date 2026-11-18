@@ -47,4 +47,13 @@ final class ParticipantMapper extends BaseMapper {
 			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
 		return $qb->executeStatement();
 	}
+
+	/**
+	 * @param list<int> $ids
+	 * @return list<Participant>
+	 * @throws Exception
+	 */
+	public function findBySeriesIds(array $ids): array {
+		return $this->findWhereIntIn('series_id', $ids, 'id');
+	}
 }

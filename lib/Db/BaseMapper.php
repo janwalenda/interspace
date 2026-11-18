@@ -82,6 +82,24 @@ abstract class BaseMapper extends QBMapper {
 	}
 
 	/**
+	 * @param list<int> $values
+	 * @return list<T>
+	 * @throws Exception
+	 */
+	protected function findWhereIntIn(string $column, array $values, string $orderBy = 'id'): array {
+		if ($values === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->in($column, $qb->createNamedParameter($values, IQueryBuilder::PARAM_INT_ARRAY)))
+			->orderBy($orderBy)
+			->addOrderBy('id');
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * @return list<T>
 	 * @throws Exception
 	 */

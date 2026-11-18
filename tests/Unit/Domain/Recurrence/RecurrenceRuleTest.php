@@ -78,6 +78,17 @@ final class RecurrenceRuleTest extends TestCase {
 		self::assertEquals($rule, RecurrenceRule::fromArray($rule->toArray()));
 	}
 
+	public function testEndingOnReplacesTheEndCondition(): void {
+		$weekly = RecurrenceRule::weekly(2, [IsoWeekday::Monday], count: 10)->endingOn('2027-02-01');
+		self::assertSame(['type' => 'weekly', 'interval' => 2, 'weekdays' => [1], 'until' => '2027-02-01'], $weekly->toArray());
+
+		$custom = RecurrenceRule::custom(['2027-01-05', '2027-01-10', '2027-01-20'])->endingOn('2027-01-10');
+		self::assertSame(['2027-01-05', '2027-01-10'], $custom->dates);
+
+		$this->expectException(InvalidRecurrenceException::class);
+		RecurrenceRule::daily(1, count: 2)->endingOn('2027-13-01');
+	}
+
 	public function testFromArrayDefaultsIntervalToOne(): void {
 		$rule = RecurrenceRule::fromArray(['type' => 'daily', 'count' => 2]);
 

@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Interspace\Service;
+
+use DateTimeZone;
+use OCA\Interspace\Db\BookableResource;
+use OCA\Interspace\Db\ReservationMapper;
+use OCA\Interspace\Db\ResourceBooking;
+use OCA\Interspace\Domain\Enum\ReservationStatus;
+use OCA\Interspace\Domain\Recurrence\Occurrence;
+use OCA\Interspace\Domain\Schedule\SlotLayout;
+use OCA\Interspace\Domain\Validation\ExistingBooking;
+use OCA\Interspace\Domain\Validation\ReservationRequest;
+use OCA\Interspace\Domain\Validation\ReservationValidator;
+use OCA\Interspace\Domain\Validation\ResourceConstraints;
+use OCA\Interspace\Domain\Validation\RuleViolation;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\IUser;
+
+/**
+ * Prepares the domain validation of a reservation from persisted data.
+ */
+final class ReservationChecker {
+	private const SECONDS_PER_MINUTE = 60;
+
+	private readonly ReservationValidator $validator;
+
+	/**
+	 * @psalm-api instantiated by the Nextcloud DI container
+	 */
+	public function __construct(
+		private readonly ReservationMapper $reservations,
+		private readonly PermissionService $permissions,
+		private readonly ITimeFactory $time,
+	) {
+		$this->validator = ReservationValidator::withDefaultRules();
+	}
+
+	/**
+	 * @param non-empty-list<BookableResource> $resources all from the same schedule
+	 * @param non-empty-list<Occurrence> $occurrences
+	 * @param list<int> $replacedReservationIds occurrences that the change replaces; they do not conflict
+	 * @return list<RuleViolation>
+	 */
+	public function check(
+		IUser $user,
+		SlotLayout $layout,
+		DateTimeZone $timeZone,
+		array $resources,
+		array $occurrences,
+		int $participantCount,
+		array $replacedReservationIds = [],
+	): array {
+		$constraints = array_map(static fn (BookableResource $r): ResourceConstraints => new ResourceConstraints(
+			id: $r->getId(),
+			name: $r->getName(),
+			status: $r->getResourceStatus(),
+			layout: $layout,
+			timeZone: $timeZone,
+			minDuration: $r->getMinDuration(),
+			maxDuration: $r->getMaxDuration(),
+			minNotice: $r->getMinNotice(),
+			maxNotice: $r->getMaxNotice(),
+			bufferTime: $r->getBufferTime(),
+			maxParticipants: $r->getMaxParticipants(),
+			allowMultiDay: $r->getAllowMultiDay(),
+		), $resources);
+
+		$bookable = [];
+		foreach ($resources as $resource) {
+			if ($this->permissions->canBook($user, $resource)) {
+				$bookable[] = $resource->getId();
+			}
+		}
+
+		return $this->validator->validate(new ReservationRequest(
+			occurrences: $occurrences,
+			resources: $constraints,
+			now: $this->time->now(),
+			bookableResourceIds: $bookable,
+			existingBookings: $this->existingBookings($resources, $occurrences, $replacedReservationIds),
+			participantCount: $participantCount,
+		));
+	}
+
+	/**
+	 * Blocking bookings around the occurrences, widened by the largest buffer time.
+	 *
+	 * @param non-empty-list<BookableResource> $resources
+	 * @param non-empty-list<Occurrence> $occurrences
+	 * @param list<int> $replacedReservationIds
+	 * @return list<ExistingBooking>
+	 */
+	private function existingBookings(array $resources, array $occurrences, array $replacedReservationIds): array {
+		$buffer = max(array_map(static fn (BookableResource $r): int => $r->getBufferTime() ?? 0, $resources)) * self::SECONDS_PER_MINUTE;
+		$start = min(array_map(static fn (Occurrence $o): int => $o->start->getTimestamp(), $occurrences)) - $buffer;
+		$end = max(array_map(static fn (Occurrence $o): int => $o->end->getTimestamp(), $occurrences)) + $buffer;
+		$replaced = array_flip($replacedReservationIds);
+
+		$bookings = $this->reservations->findBookings(
+			array_map(static fn (BookableResource $r): int => $r->getId(), $resources),
+			$start,
+			$end,
+			ReservationStatus::blocking(),
+		);
+		return array_values(array_map(
+			static fn (ResourceBooking $b): ExistingBooking => new ExistingBooking($b->resourceId, $b->startsAt, $b->endsAt),
+			array_filter($bookings, static fn (ResourceBooking $b): bool => !isset($replaced[$b->reservationId])),
+		));
+	}
+}

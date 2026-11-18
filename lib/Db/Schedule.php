@@ -33,10 +33,11 @@ use OCP\DB\Types;
  */
 final class Schedule extends Entity {
 	public const DEFAULT_DAYS_VISIBLE = 7;
+	public const DEFAULT_TIMEZONE = 'UTC';
 
 	protected string $name = '';
 	protected ?string $description = null;
-	protected string $timezone = 'UTC';
+	protected string $timezone = self::DEFAULT_TIMEZONE;
 	protected int $weekStart = IsoWeekday::Monday->value;
 	protected int $daysVisible = self::DEFAULT_DAYS_VISIBLE;
 	protected int $createdAt = 0;
@@ -58,5 +59,13 @@ final class Schedule extends Entity {
 		$this->markFieldUpdated('daysVisible');
 		$this->markFieldUpdated('createdAt');
 		$this->markFieldUpdated('updatedAt');
+	}
+
+	/**
+	 * @return non-empty-string
+	 */
+	public function timeZoneName(): string {
+		$timezone = $this->getTimezone();
+		return $timezone === '' ? self::DEFAULT_TIMEZONE : $timezone;
 	}
 }
