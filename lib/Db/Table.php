@@ -1,0 +1,28 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Interspace\Db;
+
+/**
+ * Database table names (without the instance prefix).
+ */
+final class Table {
+	public const SCHEDULES = 'interspace_schedules';
+	public const SLOTS = 'interspace_slots';
+	public const RESOURCE_TYPES = 'interspace_res_types';
+	public const RESOURCE_GROUPS = 'interspace_res_groups';
+	public const RESOURCES = 'interspace_resources';
+	public const PERMISSIONS = 'interspace_permissions';
+	public const ADMINS = 'interspace_admins';
+	public const SERIES = 'interspace_series';
+	public const RESERVATIONS = 'interspace_reservations';
+	public const SERIES_RESOURCES = 'interspace_series_resources';
+	public const PARTICIPANTS = 'interspace_participants';
+	public const CALENDAR_TOKENS = 'interspace_cal_tokens';
+}

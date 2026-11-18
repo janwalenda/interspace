@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Interspace\Tests\Unit\Domain\Enum;
+
+use OCA\Interspace\Domain\Enum\PermissionLevel;
+use OCA\Interspace\Domain\Enum\ReservationStatus;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\TestCase;
+
+#[CoversClass(ReservationStatus::class)]
+#[CoversClass(PermissionLevel::class)]
+final class EnumBehaviourTest extends TestCase {
+	public function testApprovedAndPendingReservationsBlockTheirTime(): void {
+		self::assertSame([ReservationStatus::Approved, ReservationStatus::Pending], ReservationStatus::blocking());
+		self::assertTrue(ReservationStatus::Approved->isBlocking());
+		self::assertTrue(ReservationStatus::Pending->isBlocking());
+		self::assertFalse(ReservationStatus::Rejected->isBlocking());
+		self::assertFalse(ReservationStatus::Cancelled->isBlocking());
+	}
+
+	public function testBookPermissionIncludesView(): void {
+		self::assertTrue(PermissionLevel::Book->includes(PermissionLevel::View));
+		self::assertTrue(PermissionLevel::Book->includes(PermissionLevel::Book));
+		self::assertTrue(PermissionLevel::View->includes(PermissionLevel::View));
+		self::assertFalse(PermissionLevel::View->includes(PermissionLevel::Book));
+	}
+}

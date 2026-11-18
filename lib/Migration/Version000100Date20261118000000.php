@@ -10,7 +10,8 @@ declare(strict_types=1);
 namespace OCA\Interspace\Migration;
 
 use Closure;
-use Doctrine\DBAL\Schema\Table;
+use Doctrine\DBAL\Schema\Table as DbalTable;
+use OCA\Interspace\Db\Table;
 use OCA\Interspace\Domain\Enum\IsoWeekday;
 use OCA\Interspace\Domain\Enum\ResourceStatus;
 use OCP\DB\ISchemaWrapper;
@@ -27,32 +28,19 @@ use OCP\Migration\SimpleMigrationStep;
  *
  * @psalm-api
  */
-#[CreateTable(table: self::TABLE_SCHEDULES, description: 'Schedules with time zone and slot layout')]
-#[CreateTable(table: self::TABLE_SLOTS, description: 'Time slots of a schedule, optionally per weekday')]
-#[CreateTable(table: self::TABLE_RESOURCE_TYPES, description: 'Types of bookable resources')]
-#[CreateTable(table: self::TABLE_RESOURCE_GROUPS, description: 'Hierarchical groups of resources')]
-#[CreateTable(table: self::TABLE_RESOURCES, description: 'Bookable resources with booking rules')]
-#[CreateTable(table: self::TABLE_PERMISSIONS, description: 'Booking permissions per resource for Nextcloud users and groups')]
-#[CreateTable(table: self::TABLE_ADMINS, description: 'Nextcloud groups administering the app, schedules or resources')]
-#[CreateTable(table: self::TABLE_SERIES, description: 'Reservation series with owner, status and recurrence')]
-#[CreateTable(table: self::TABLE_RESERVATIONS, description: 'Concrete reservation instances of a series')]
-#[CreateTable(table: self::TABLE_SERIES_RESOURCES, description: 'Resources booked by a reservation series')]
-#[CreateTable(table: self::TABLE_PARTICIPANTS, description: 'Participants, invitees and guests of a reservation series')]
-#[CreateTable(table: self::TABLE_CALENDAR_TOKENS, description: 'Tokens for iCalendar subscription feeds')]
+#[CreateTable(table: Table::SCHEDULES, description: 'Schedules with time zone and slot layout')]
+#[CreateTable(table: Table::SLOTS, description: 'Time slots of a schedule, optionally per weekday')]
+#[CreateTable(table: Table::RESOURCE_TYPES, description: 'Types of bookable resources')]
+#[CreateTable(table: Table::RESOURCE_GROUPS, description: 'Hierarchical groups of resources')]
+#[CreateTable(table: Table::RESOURCES, description: 'Bookable resources with booking rules')]
+#[CreateTable(table: Table::PERMISSIONS, description: 'Booking permissions per resource for Nextcloud users and groups')]
+#[CreateTable(table: Table::ADMINS, description: 'Nextcloud groups administering the app, schedules or resources')]
+#[CreateTable(table: Table::SERIES, description: 'Reservation series with owner, status and recurrence')]
+#[CreateTable(table: Table::RESERVATIONS, description: 'Concrete reservation instances of a series')]
+#[CreateTable(table: Table::SERIES_RESOURCES, description: 'Resources booked by a reservation series')]
+#[CreateTable(table: Table::PARTICIPANTS, description: 'Participants, invitees and guests of a reservation series')]
+#[CreateTable(table: Table::CALENDAR_TOKENS, description: 'Tokens for iCalendar subscription feeds')]
 final class Version000100Date20261118000000 extends SimpleMigrationStep {
-	public const TABLE_SCHEDULES = 'interspace_schedules';
-	public const TABLE_SLOTS = 'interspace_slots';
-	public const TABLE_RESOURCE_TYPES = 'interspace_res_types';
-	public const TABLE_RESOURCE_GROUPS = 'interspace_res_groups';
-	public const TABLE_RESOURCES = 'interspace_resources';
-	public const TABLE_PERMISSIONS = 'interspace_permissions';
-	public const TABLE_ADMINS = 'interspace_admins';
-	public const TABLE_SERIES = 'interspace_series';
-	public const TABLE_RESERVATIONS = 'interspace_reservations';
-	public const TABLE_SERIES_RESOURCES = 'interspace_series_resources';
-	public const TABLE_PARTICIPANTS = 'interspace_participants';
-	public const TABLE_CALENDAR_TOKENS = 'interspace_cal_tokens';
-
 	private const LENGTH_NAME = 255;
 	private const LENGTH_PRINCIPAL = 64;
 	private const LENGTH_TIMEZONE = 64;
@@ -86,10 +74,10 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 	}
 
 	private function createSchedules(ISchemaWrapper $schema): void {
-		if ($schema->hasTable(self::TABLE_SCHEDULES)) {
+		if ($schema->hasTable(Table::SCHEDULES)) {
 			return;
 		}
-		$table = $schema->createTable(self::TABLE_SCHEDULES);
+		$table = $schema->createTable(Table::SCHEDULES);
 		$this->addId($table);
 		$table->addColumn('name', Types::STRING, ['notnull' => true, 'length' => self::LENGTH_NAME]);
 		$table->addColumn('description', Types::TEXT, ['notnull' => false]);
@@ -101,10 +89,10 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 	}
 
 	private function createSlots(ISchemaWrapper $schema): void {
-		if ($schema->hasTable(self::TABLE_SLOTS)) {
+		if ($schema->hasTable(Table::SLOTS)) {
 			return;
 		}
-		$table = $schema->createTable(self::TABLE_SLOTS);
+		$table = $schema->createTable(Table::SLOTS);
 		$this->addId($table);
 		$table->addColumn('schedule_id', Types::BIGINT, ['notnull' => true, 'unsigned' => true]);
 		// ISO-8601 weekday (1 = Monday … 7 = Sunday); NULL applies the slot to every day.
@@ -118,10 +106,10 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 	}
 
 	private function createResourceTypes(ISchemaWrapper $schema): void {
-		if ($schema->hasTable(self::TABLE_RESOURCE_TYPES)) {
+		if ($schema->hasTable(Table::RESOURCE_TYPES)) {
 			return;
 		}
-		$table = $schema->createTable(self::TABLE_RESOURCE_TYPES);
+		$table = $schema->createTable(Table::RESOURCE_TYPES);
 		$this->addId($table);
 		$table->addColumn('name', Types::STRING, ['notnull' => true, 'length' => self::LENGTH_NAME]);
 		$table->addColumn('description', Types::TEXT, ['notnull' => false]);
@@ -129,10 +117,10 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 	}
 
 	private function createResourceGroups(ISchemaWrapper $schema): void {
-		if ($schema->hasTable(self::TABLE_RESOURCE_GROUPS)) {
+		if ($schema->hasTable(Table::RESOURCE_GROUPS)) {
 			return;
 		}
-		$table = $schema->createTable(self::TABLE_RESOURCE_GROUPS);
+		$table = $schema->createTable(Table::RESOURCE_GROUPS);
 		$this->addId($table);
 		$table->addColumn('name', Types::STRING, ['notnull' => true, 'length' => self::LENGTH_NAME]);
 		$table->addColumn('parent_id', Types::BIGINT, ['notnull' => false, 'unsigned' => true]);
@@ -141,10 +129,10 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 	}
 
 	private function createResources(ISchemaWrapper $schema): void {
-		if ($schema->hasTable(self::TABLE_RESOURCES)) {
+		if ($schema->hasTable(Table::RESOURCES)) {
 			return;
 		}
-		$table = $schema->createTable(self::TABLE_RESOURCES);
+		$table = $schema->createTable(Table::RESOURCES);
 		$this->addId($table);
 		$table->addColumn('schedule_id', Types::BIGINT, ['notnull' => true, 'unsigned' => true]);
 		$table->addColumn('type_id', Types::BIGINT, ['notnull' => false, 'unsigned' => true]);
@@ -173,10 +161,10 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 	}
 
 	private function createPermissions(ISchemaWrapper $schema): void {
-		if ($schema->hasTable(self::TABLE_PERMISSIONS)) {
+		if ($schema->hasTable(Table::PERMISSIONS)) {
 			return;
 		}
-		$table = $schema->createTable(self::TABLE_PERMISSIONS);
+		$table = $schema->createTable(Table::PERMISSIONS);
 		$this->addId($table);
 		$table->addColumn('resource_id', Types::BIGINT, ['notnull' => true, 'unsigned' => true]);
 		$table->addColumn('principal_type', Types::SMALLINT, ['notnull' => true]);
@@ -188,10 +176,10 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 	}
 
 	private function createAdmins(ISchemaWrapper $schema): void {
-		if ($schema->hasTable(self::TABLE_ADMINS)) {
+		if ($schema->hasTable(Table::ADMINS)) {
 			return;
 		}
-		$table = $schema->createTable(self::TABLE_ADMINS);
+		$table = $schema->createTable(Table::ADMINS);
 		$this->addId($table);
 		$table->addColumn('scope', Types::SMALLINT, ['notnull' => true]);
 		// NULL for the app-wide scope, otherwise the schedule or resource id.
@@ -203,10 +191,10 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 	}
 
 	private function createSeries(ISchemaWrapper $schema): void {
-		if ($schema->hasTable(self::TABLE_SERIES)) {
+		if ($schema->hasTable(Table::SERIES)) {
 			return;
 		}
-		$table = $schema->createTable(self::TABLE_SERIES);
+		$table = $schema->createTable(Table::SERIES);
 		$this->addId($table);
 		$table->addColumn('reference', Types::STRING, ['notnull' => true, 'length' => self::LENGTH_REFERENCE]);
 		$table->addColumn('owner_uid', Types::STRING, ['notnull' => true, 'length' => self::LENGTH_PRINCIPAL]);
@@ -223,10 +211,10 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 	}
 
 	private function createReservations(ISchemaWrapper $schema): void {
-		if ($schema->hasTable(self::TABLE_RESERVATIONS)) {
+		if ($schema->hasTable(Table::RESERVATIONS)) {
 			return;
 		}
-		$table = $schema->createTable(self::TABLE_RESERVATIONS);
+		$table = $schema->createTable(Table::RESERVATIONS);
 		$this->addId($table);
 		$table->addColumn('series_id', Types::BIGINT, ['notnull' => true, 'unsigned' => true]);
 		$table->addColumn('starts_at', Types::BIGINT, ['notnull' => true]);
@@ -237,10 +225,10 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 	}
 
 	private function createSeriesResources(ISchemaWrapper $schema): void {
-		if ($schema->hasTable(self::TABLE_SERIES_RESOURCES)) {
+		if ($schema->hasTable(Table::SERIES_RESOURCES)) {
 			return;
 		}
-		$table = $schema->createTable(self::TABLE_SERIES_RESOURCES);
+		$table = $schema->createTable(Table::SERIES_RESOURCES);
 		$this->addId($table);
 		$table->addColumn('series_id', Types::BIGINT, ['notnull' => true, 'unsigned' => true]);
 		$table->addColumn('resource_id', Types::BIGINT, ['notnull' => true, 'unsigned' => true]);
@@ -250,10 +238,10 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 	}
 
 	private function createParticipants(ISchemaWrapper $schema): void {
-		if ($schema->hasTable(self::TABLE_PARTICIPANTS)) {
+		if ($schema->hasTable(Table::PARTICIPANTS)) {
 			return;
 		}
-		$table = $schema->createTable(self::TABLE_PARTICIPANTS);
+		$table = $schema->createTable(Table::PARTICIPANTS);
 		$this->addId($table);
 		$table->addColumn('series_id', Types::BIGINT, ['notnull' => true, 'unsigned' => true]);
 		$table->addColumn('role', Types::SMALLINT, ['notnull' => true]);
@@ -267,10 +255,10 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 	}
 
 	private function createCalendarTokens(ISchemaWrapper $schema): void {
-		if ($schema->hasTable(self::TABLE_CALENDAR_TOKENS)) {
+		if ($schema->hasTable(Table::CALENDAR_TOKENS)) {
 			return;
 		}
-		$table = $schema->createTable(self::TABLE_CALENDAR_TOKENS);
+		$table = $schema->createTable(Table::CALENDAR_TOKENS);
 		$this->addId($table);
 		$table->addColumn('token', Types::STRING, ['notnull' => true, 'length' => self::LENGTH_TOKEN]);
 		$table->addColumn('owner_uid', Types::STRING, ['notnull' => true, 'length' => self::LENGTH_PRINCIPAL]);
@@ -282,11 +270,11 @@ final class Version000100Date20261118000000 extends SimpleMigrationStep {
 		$table->addIndex(['owner_uid'], 'is_caltok_owner');
 	}
 
-	private function addId(Table $table): void {
+	private function addId(DbalTable $table): void {
 		$table->addColumn('id', Types::BIGINT, ['autoincrement' => true, 'notnull' => true, 'unsigned' => true]);
 	}
 
-	private function addTimestamps(Table $table): void {
+	private function addTimestamps(DbalTable $table): void {
 		$table->addColumn('created_at', Types::BIGINT, ['notnull' => true]);
 		$table->addColumn('updated_at', Types::BIGINT, ['notnull' => true]);
 	}

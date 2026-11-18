@@ -25,4 +25,18 @@
 	<extraFiles>
 		<directory name="vendor/nextcloud/ocp"/>
 	</extraFiles>
+	<issueHandlers>
+		<PropertyNotSetInConstructor>
+			<errorLevel type="suppress">
+				<!-- Untyped framework property, assigned by Entity::fromRow() or QBMapper::insert(). -->
+				<referencedProperty name="OCP\AppFramework\Db\Entity::$id"/>
+			</errorLevel>
+		</PropertyNotSetInConstructor>
+		<PossiblyUnusedProperty>
+			<errorLevel type="suppress">
+				<!-- Entity properties are only accessed through Entity::__call() (magic getters/setters). -->
+				<directory name="lib/Db"/>
+			</errorLevel>
+		</PossiblyUnusedProperty>
+	</issueHandlers>
 </psalm>

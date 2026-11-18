@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\Tests\Integration\Migration;
 
+use OCA\Interspace\Db\Table;
 use OCA\Interspace\Domain\Enum\ResourceStatus;
 use OCA\Interspace\Migration\Version000100Date20261118000000 as CoreSchema;
 use OCP\DB\Exception as DbException;
@@ -41,18 +42,18 @@ final class CoreSchemaTest extends TestCase {
 	 */
 	public static function tableProvider(): iterable {
 		foreach ([
-			CoreSchema::TABLE_SCHEDULES,
-			CoreSchema::TABLE_SLOTS,
-			CoreSchema::TABLE_RESOURCE_TYPES,
-			CoreSchema::TABLE_RESOURCE_GROUPS,
-			CoreSchema::TABLE_RESOURCES,
-			CoreSchema::TABLE_PERMISSIONS,
-			CoreSchema::TABLE_ADMINS,
-			CoreSchema::TABLE_SERIES,
-			CoreSchema::TABLE_RESERVATIONS,
-			CoreSchema::TABLE_SERIES_RESOURCES,
-			CoreSchema::TABLE_PARTICIPANTS,
-			CoreSchema::TABLE_CALENDAR_TOKENS,
+			Table::SCHEDULES,
+			Table::SLOTS,
+			Table::RESOURCE_TYPES,
+			Table::RESOURCE_GROUPS,
+			Table::RESOURCES,
+			Table::PERMISSIONS,
+			Table::ADMINS,
+			Table::SERIES,
+			Table::RESERVATIONS,
+			Table::SERIES_RESOURCES,
+			Table::PARTICIPANTS,
+			Table::CALENDAR_TOKENS,
 		] as $table) {
 			yield $table => [$table];
 		}
@@ -66,7 +67,7 @@ final class CoreSchemaTest extends TestCase {
 	public function testResourceDefaultsToAvailableWithoutRestrictions(): void {
 		$scheduleId = $this->insertSchedule();
 		$qb = $this->db->getQueryBuilder();
-		$qb->insert(CoreSchema::TABLE_RESOURCES)
+		$qb->insert(Table::RESOURCES)
 			->values([
 				'schedule_id' => $qb->createNamedParameter($scheduleId, IQueryBuilder::PARAM_INT),
 				'name' => $qb->createNamedParameter('Room A'),
@@ -78,7 +79,7 @@ final class CoreSchemaTest extends TestCase {
 
 		$select = $this->db->getQueryBuilder();
 		$row = $select->select('status', 'requires_approval', 'allow_multi_day', 'max_duration')
-			->from(CoreSchema::TABLE_RESOURCES)
+			->from(Table::RESOURCES)
 			->where($select->expr()->eq('id', $select->createNamedParameter($resourceId, IQueryBuilder::PARAM_INT)))
 			->executeQuery()
 			->fetch();
@@ -114,7 +115,7 @@ final class CoreSchemaTest extends TestCase {
 
 	private function insertSchedule(): int {
 		$qb = $this->db->getQueryBuilder();
-		$qb->insert(CoreSchema::TABLE_SCHEDULES)
+		$qb->insert(Table::SCHEDULES)
 			->values([
 				'name' => $qb->createNamedParameter('Main building'),
 				'timezone' => $qb->createNamedParameter('Europe/Berlin'),
@@ -127,7 +128,7 @@ final class CoreSchemaTest extends TestCase {
 
 	private function insertPermission(): void {
 		$qb = $this->db->getQueryBuilder();
-		$qb->insert(CoreSchema::TABLE_PERMISSIONS)
+		$qb->insert(Table::PERMISSIONS)
 			->values([
 				'resource_id' => $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT),
 				'principal_type' => $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT),
@@ -139,7 +140,7 @@ final class CoreSchemaTest extends TestCase {
 
 	private function insertSeries(string $reference): void {
 		$qb = $this->db->getQueryBuilder();
-		$qb->insert(CoreSchema::TABLE_SERIES)
+		$qb->insert(Table::SERIES)
 			->values([
 				'reference' => $qb->createNamedParameter($reference),
 				'owner_uid' => $qb->createNamedParameter('alice'),
