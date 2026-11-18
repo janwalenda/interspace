@@ -12,7 +12,19 @@ namespace OCA\Interspace;
 /**
  * Shapes of the OCS API responses, used by Psalm and the OpenAPI extractor.
  *
- * @psalm-type InterspaceError = array{message: string, errors?: list<array{field: string, code: string, message: string}>}
+ * @psalm-type InterspaceViolation = array{
+ *     code: string,
+ *     message: string,
+ *     resourceId: int|null,
+ *     start: string|null,
+ *     parameters: array<string, int|string>,
+ * }
+ *
+ * @psalm-type InterspaceError = array{
+ *     message: string,
+ *     errors?: list<array{field: string, code: string, message: string}>,
+ *     violations?: list<InterspaceViolation>,
+ * }
  *
  * @psalm-type InterspaceSlot = array{
  *     weekday: int|null,
@@ -80,6 +92,40 @@ namespace OCA\Interspace;
  *     id: int,
  *     name: string,
  *     parentId: int|null,
+ * }
+ *
+ * @psalm-type InterspaceOccupancy = array{
+ *     id: int,
+ *     seriesId: int,
+ *     resourceIds: list<int>,
+ *     start: string,
+ *     end: string,
+ *     status: string,
+ *     isRecurring: bool,
+ *     reference: string|null,
+ *     title: string|null,
+ *     owner: string|null,
+ *     isOwner: bool,
+ *     canEdit: bool,
+ * }
+ *
+ * @psalm-type InterspaceReservation = array{
+ *     id: int,
+ *     seriesId: int,
+ *     reference: string,
+ *     title: string,
+ *     description: string|null,
+ *     start: string,
+ *     end: string,
+ *     status: string,
+ *     resourceIds: list<int>,
+ *     recurrence: array<string, mixed>|null,
+ *     occurrences: int,
+ *     owner: string,
+ *     participants: list<string>,
+ *     invitees: list<string>,
+ *     guests: list<array{email: string, name: string|null}>,
+ *     canEdit: bool,
  * }
  *
  * @psalm-type InterspaceMe = array{

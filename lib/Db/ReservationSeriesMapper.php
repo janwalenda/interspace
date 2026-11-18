@@ -37,4 +37,13 @@ final class ReservationSeriesMapper extends BaseMapper {
 			->where($qb->expr()->eq('reference', $qb->createNamedParameter($reference)));
 		return $this->findEntity($qb);
 	}
+
+	/**
+	 * @param list<int> $ids
+	 * @return list<ReservationSeries>
+	 * @throws Exception
+	 */
+	public function findByIds(array $ids): array {
+		return $this->findWhereIntIn('id', $ids, 'id');
+	}
 }

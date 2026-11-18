@@ -131,6 +131,80 @@ final class InputReader {
 		return $this->optionalEnumKey($key, $enum);
 	}
 
+	/**
+	 * Read a required ISO 8601 date-time with UTC offset, e.g. 2026-11-20T10:00:00+01:00 or …Z.
+	 */
+	public function requiredDateTime(string $key): ?\DateTimeImmutable {
+		$value = $this->data[$key] ?? null;
+		if (!is_string($value) || $value === '') {
+			$this->error($key, self::CODE_REQUIRED, 'A date-time like 2026-11-20T10:00:00+01:00 is required');
+			return null;
+		}
+		$parsed = \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, $value);
+		if ($parsed === false) {
+			$this->error($key, self::CODE_INVALID, 'A date-time like 2026-11-20T10:00:00+01:00 is required');
+			return null;
+		}
+		return $parsed;
+	}
+
+	/**
+	 * @return list<int>
+	 */
+	public function intList(string $key, int $min, int $max): array {
+		$values = [];
+		foreach ($this->scalarList($key) as $index => $value) {
+			if (!is_int($value) || $value < $min || $value > $max) {
+				$this->error("{$key}.{$index}", self::CODE_TYPE, "Integer between {$min} and {$max} expected");
+				continue;
+			}
+			$values[] = $value;
+		}
+		return $values;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	public function stringList(string $key, int $maxLength): array {
+		$values = [];
+		foreach ($this->scalarList($key) as $index => $value) {
+			if (!is_string($value) || trim($value) === '' || mb_strlen($value) > $maxLength) {
+				$this->error("{$key}.{$index}", self::CODE_TYPE, "Non-empty text of at most {$maxLength} characters expected");
+				continue;
+			}
+			$values[] = trim($value);
+		}
+		return $values;
+	}
+
+	/**
+	 * @return array<array-key, mixed>|null the raw object, or null when absent
+	 */
+	public function optionalObject(string $key): ?array {
+		$value = $this->data[$key] ?? null;
+		if ($value === null) {
+			return null;
+		}
+		if (!is_array($value)) {
+			$this->error($key, self::CODE_TYPE, 'Object expected');
+			return null;
+		}
+		return $value;
+	}
+
+	/**
+	 * @return list<mixed>
+	 */
+	private function scalarList(string $key): array {
+		$value = $this->data[$key] ?? [];
+		if (!is_array($value) || !array_is_list($value)) {
+			$this->error($key, self::CODE_TYPE, 'List expected');
+			return [];
+		}
+		return $value;
+	}
+
 	public function bool(string $key, bool $default): bool {
 		$value = $this->data[$key] ?? null;
 		if ($value === null) {

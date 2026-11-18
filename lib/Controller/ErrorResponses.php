@@ -9,9 +9,12 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\Controller;
 
+use DateTimeInterface;
+use OCA\Interspace\Domain\Validation\RuleViolation;
 use OCA\Interspace\Exception\ConflictException;
 use OCA\Interspace\Exception\ForbiddenException;
 use OCA\Interspace\Exception\NotFoundException;
+use OCA\Interspace\Exception\RuleViolationException;
 use OCA\Interspace\Exception\ValidationError;
 use OCA\Interspace\Exception\ValidationException;
 use OCA\Interspace\ResponseDefinitions;
@@ -46,6 +49,22 @@ trait ErrorResponses {
 	 */
 	private function forbidden(ForbiddenException $e): DataResponse {
 		return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+	}
+
+	/**
+	 * @return DataResponse<Http::STATUS_CONFLICT, InterspaceError, array{}>
+	 */
+	private function ruleViolations(RuleViolationException $e): DataResponse {
+		return new DataResponse([
+			'message' => 'The reservation breaks booking rules',
+			'violations' => array_map(static fn (RuleViolation $v): array => [
+				'code' => $v->code,
+				'message' => $v->message,
+				'resourceId' => $v->resourceId,
+				'start' => $v->occurrenceStart?->format(DateTimeInterface::ATOM),
+				'parameters' => $v->parameters,
+			], $e->violations),
+		], Http::STATUS_CONFLICT);
 	}
 
 	/**

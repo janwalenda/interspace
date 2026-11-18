@@ -86,6 +86,21 @@ final readonly class RecurrenceRule {
 	}
 
 	/**
+	 * The same rule ending on the given local date (inclusive), used when a series is split.
+	 * Custom rules keep only their dates up to that day.
+	 *
+	 * @throws InvalidRecurrenceException for an invalid date
+	 */
+	public function endingOn(string $lastDate): self {
+		$lastDate = self::validDate($lastDate);
+		if ($this->type === RecurrenceType::Custom) {
+			$dates = array_values(array_filter($this->dates, static fn (string $date): bool => $date <= $lastDate));
+			return new self(RecurrenceType::Custom, 1, [], null, null, $dates);
+		}
+		return new self($this->type, $this->interval, $this->weekdays, $lastDate, null, []);
+	}
+
+	/**
 	 * Restore a rule from its persisted array form.
 	 *
 	 * @param array<array-key, mixed> $data
