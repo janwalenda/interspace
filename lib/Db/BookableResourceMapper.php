@@ -48,6 +48,20 @@ final class BookableResourceMapper extends BaseMapper {
 	}
 
 	/**
+	 * @throws Exception
+	 */
+	public function existsWithType(int $typeId): bool {
+		return $this->existsWhereInt('type_id', $typeId);
+	}
+
+	/**
+	 * @throws Exception
+	 */
+	public function existsInGroup(int $groupId): bool {
+		return $this->existsWhereInt('group_id', $groupId);
+	}
+
+	/**
 	 * @param list<int> $ids
 	 * @return list<BookableResource>
 	 * @throws Exception

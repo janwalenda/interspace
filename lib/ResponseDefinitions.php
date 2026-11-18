@@ -40,6 +40,48 @@ namespace OCA\Interspace;
  *     label: string|null,
  * }
  *
+ * @psalm-type InterspaceResource = array{
+ *     id: int,
+ *     scheduleId: int,
+ *     typeId: int|null,
+ *     groupId: int|null,
+ *     name: string,
+ *     description: string|null,
+ *     location: string|null,
+ *     status: string,
+ *     statusReason: string|null,
+ *     minDuration: int|null,
+ *     maxDuration: int|null,
+ *     minNotice: int|null,
+ *     maxNotice: int|null,
+ *     bufferTime: int|null,
+ *     maxParticipants: int|null,
+ *     allowMultiDay: bool,
+ *     requiresApproval: bool,
+ *     color: string|null,
+ *     sortOrder: int|null,
+ *     access: string|null,
+ *     isAdmin: bool,
+ * }
+ *
+ * @psalm-type InterspacePermission = array{
+ *     type: string,
+ *     id: string,
+ *     level: string,
+ * }
+ *
+ * @psalm-type InterspaceResourceType = array{
+ *     id: int,
+ *     name: string,
+ *     description: string|null,
+ * }
+ *
+ * @psalm-type InterspaceResourceGroup = array{
+ *     id: int,
+ *     name: string,
+ *     parentId: int|null,
+ * }
+ *
  * @psalm-type InterspaceMe = array{
  *     userId: string,
  *     isAppAdmin: bool,

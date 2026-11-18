@@ -13,6 +13,8 @@ namespace OCA\Interspace\Domain\Enum;
  * Access level on a resource. Higher levels include the lower ones.
  */
 enum PermissionLevel: int {
+	use KeyedEnum;
+
 	/** May see the resource and its occupancy. */
 	case View = 1;
 	/** May additionally create reservations. */

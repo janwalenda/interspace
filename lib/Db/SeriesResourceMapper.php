@@ -32,6 +32,15 @@ final class SeriesResourceMapper extends BaseMapper {
 	}
 
 	/**
+	 * Whether any reservation series (in any status) books the resource.
+	 *
+	 * @throws Exception
+	 */
+	public function existsForResource(int $resourceId): bool {
+		return $this->existsWhereInt('resource_id', $resourceId);
+	}
+
+	/**
 	 * @throws Exception
 	 */
 	public function deleteBySeries(int $seriesId): int {

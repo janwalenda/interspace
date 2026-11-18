@@ -13,6 +13,8 @@ namespace OCA\Interspace\Domain\Enum;
  * Role of a person in a reservation series besides the owner.
  */
 enum ParticipantRole: int {
+	use KeyedEnum;
+
 	/** Nextcloud user who takes part. */
 	case Participant = 1;
 	/** Nextcloud user who was invited and has not answered yet. */

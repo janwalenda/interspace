@@ -51,6 +51,23 @@ abstract class BaseMapper extends QBMapper {
 	}
 
 	/**
+	 * @throws Exception
+	 */
+	protected function existsWhereInt(string $column, int $value): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id')
+			->from($this->getTableName())
+			->where($qb->expr()->eq($column, $qb->createNamedParameter($value, IQueryBuilder::PARAM_INT)))
+			->setMaxResults(1);
+		$result = $qb->executeQuery();
+		try {
+			return $result->fetch() !== false;
+		} finally {
+			$result->closeCursor();
+		}
+	}
+
+	/**
 	 * @return list<T>
 	 * @throws Exception
 	 */

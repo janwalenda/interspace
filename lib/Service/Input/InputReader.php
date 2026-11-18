@@ -91,6 +91,46 @@ final class InputReader {
 		return $value;
 	}
 
+	/**
+	 * Read an optional enum key such as "available"; returns null when the key is absent.
+	 *
+	 * @template T of \UnitEnum
+	 * @param class-string<T> $enum an enum using KeyedEnum
+	 * @return T|null
+	 */
+	public function optionalEnumKey(string $key, string $enum): ?\UnitEnum {
+		$value = $this->optionalString($key);
+		if ($value === null) {
+			return null;
+		}
+		/** @var callable(string): (T|null) $fromKey */
+		$fromKey = [$enum, 'fromKey'];
+		$case = $fromKey($value);
+		if ($case === null) {
+			/** @var callable(): list<string> $keys */
+			$keys = [$enum, 'keys'];
+			$this->error($key, self::CODE_INVALID, 'Must be one of: ' . implode(', ', $keys()));
+		}
+		return $case;
+	}
+
+	/**
+	 * Read a required enum key; reports "required" when absent and "invalid" when unknown.
+	 *
+	 * @template T of \UnitEnum
+	 * @param class-string<T> $enum an enum using KeyedEnum
+	 * @return T|null null if missing or invalid (an error has been recorded)
+	 */
+	public function requiredEnumKey(string $key, string $enum): ?\UnitEnum {
+		if (($this->data[$key] ?? null) === null) {
+			/** @var callable(): list<string> $keys */
+			$keys = [$enum, 'keys'];
+			$this->error($key, self::CODE_REQUIRED, 'Must be one of: ' . implode(', ', $keys()));
+			return null;
+		}
+		return $this->optionalEnumKey($key, $enum);
+	}
+
 	public function bool(string $key, bool $default): bool {
 		$value = $this->data[$key] ?? null;
 		if ($value === null) {

@@ -30,4 +30,12 @@ final class ResourceGroupMapper extends BaseMapper {
 	public function findAll(): array {
 		return $this->findAllOrderedBy('name');
 	}
+
+	/**
+	 * @return list<ResourceGroup>
+	 * @throws Exception
+	 */
+	public function findChildren(int $parentId): array {
+		return $this->findWhereInt('parent_id', $parentId, 'name');
+	}
 }

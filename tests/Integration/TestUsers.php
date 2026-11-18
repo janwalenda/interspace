@@ -36,7 +36,7 @@ final class TestUsers {
 	 * @param list<string> $groupIds unprefixed ids of groups created with group(), or "admin"
 	 */
 	public function user(string $name, array $groupIds = []): IUser {
-		$user = Server::get(IUserManager::class)->createUser($this->prefix . $name, bin2hex(random_bytes(16)) . 'Aa1!');
+		$user = Server::get(IUserManager::class)->createUser($this->userId($name), bin2hex(random_bytes(16)) . 'Aa1!');
 		if ($user === false) {
 			throw new RuntimeException("Could not create test user {$name}");
 		}
@@ -57,6 +57,10 @@ final class TestUsers {
 			throw new RuntimeException("Could not create test group {$name}");
 		}
 		$this->groups[] = $group;
+	}
+
+	public function userId(string $name): string {
+		return $this->prefix . $name;
 	}
 
 	public function groupId(string $name): string {
