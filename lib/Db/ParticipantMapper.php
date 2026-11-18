@@ -56,4 +56,19 @@ final class ParticipantMapper extends BaseMapper {
 	public function findBySeriesIds(array $ids): array {
 		return $this->findWhereIntIn('series_id', $ids, 'id');
 	}
+
+	/**
+	 * Participations of a Nextcloud user (as participant or invitee).
+	 *
+	 * @return list<Participant>
+	 * @throws Exception
+	 */
+	public function findByUser(string $userId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->orderBy('series_id');
+		return $this->findEntities($qb);
+	}
 }

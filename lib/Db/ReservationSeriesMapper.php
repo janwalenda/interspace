@@ -70,4 +70,17 @@ final class ReservationSeriesMapper extends BaseMapper {
 			->addOrderBy('s.id');
 		return $this->findEntities($qb);
 	}
+
+	/**
+	 * @return list<ReservationSeries>
+	 * @throws Exception
+	 */
+	public function findByOwner(string $ownerUid): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('owner_uid', $qb->createNamedParameter($ownerUid)))
+			->orderBy('id');
+		return $this->findEntities($qb);
+	}
 }
