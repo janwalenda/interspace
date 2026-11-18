@@ -18,10 +18,13 @@ use OCA\Interspace\Domain\Recurrence\RecurrenceExpander;
 use OCA\Interspace\Domain\Recurrence\RecurrenceRule;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(RecurrenceExpander::class)]
 #[CoversClass(Occurrence::class)]
+#[UsesClass(RecurrenceRule::class)]
+#[UsesClass(IsoWeekday::class)]
 final class RecurrenceExpanderTest extends TestCase {
 	private const TZ = 'Europe/Berlin';
 
