@@ -13,7 +13,6 @@ use DateTimeZone;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\ReservationMapper;
 use OCA\Interspace\Db\ResourceBooking;
-use OCA\Interspace\Domain\Enum\ReservationStatus;
 use OCA\Interspace\Domain\Recurrence\Occurrence;
 use OCA\Interspace\Domain\Schedule\SlotLayout;
 use OCA\Interspace\Domain\Validation\ExistingBooking;
@@ -38,6 +37,7 @@ final class ReservationChecker {
 	public function __construct(
 		private readonly ReservationMapper $reservations,
 		private readonly PermissionService $permissions,
+		private readonly SettingsService $settings,
 		private readonly ITimeFactory $time,
 	) {
 		$this->validator = ReservationValidator::withDefaultRules();
@@ -108,7 +108,7 @@ final class ReservationChecker {
 			array_map(static fn (BookableResource $r): int => $r->getId(), $resources),
 			$start,
 			$end,
-			ReservationStatus::blocking(),
+			$this->settings->blockingStatuses(),
 		);
 		return array_values(array_map(
 			static fn (ResourceBooking $b): ExistingBooking => new ExistingBooking($b->resourceId, $b->startsAt, $b->endsAt),

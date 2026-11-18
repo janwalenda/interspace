@@ -9,9 +9,11 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\Db;
 
+use OCA\Interspace\Domain\Enum\ReservationStatus;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\Exception;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 /**
@@ -45,5 +47,27 @@ final class ReservationSeriesMapper extends BaseMapper {
 	 */
 	public function findByIds(array $ids): array {
 		return $this->findWhereIntIn('id', $ids, 'id');
+	}
+
+	/**
+	 * Series in the given status that book at least one of the resources, oldest first.
+	 *
+	 * @param list<int> $resourceIds
+	 * @return list<ReservationSeries>
+	 * @throws Exception
+	 */
+	public function findByStatusForResources(ReservationStatus $status, array $resourceIds): array {
+		if ($resourceIds === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->selectDistinct('s.*')
+			->from($this->getTableName(), 's')
+			->innerJoin('s', Table::SERIES_RESOURCES, 'sr', $qb->expr()->eq('sr.series_id', 's.id'))
+			->where($qb->expr()->eq('s.status', $qb->createNamedParameter($status->value, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->in('sr.resource_id', $qb->createNamedParameter($resourceIds, IQueryBuilder::PARAM_INT_ARRAY)))
+			->orderBy('s.created_at')
+			->addOrderBy('s.id');
+		return $this->findEntities($qb);
 	}
 }

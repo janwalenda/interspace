@@ -28,9 +28,12 @@ use OCA\Interspace\Domain\Enum\ReservationStatus;
 use OCA\Interspace\Domain\Recurrence\InvalidRecurrenceException;
 use OCA\Interspace\Domain\Recurrence\RecurrenceExpander;
 use OCA\Interspace\Domain\Recurrence\RecurrenceRule;
+use OCA\Interspace\Event\ReservationApprovedEvent;
 use OCA\Interspace\Event\ReservationCreatedEvent;
 use OCA\Interspace\Event\ReservationDeletedEvent;
+use OCA\Interspace\Event\ReservationRejectedEvent;
 use OCA\Interspace\Event\ReservationUpdatedEvent;
+use OCA\Interspace\Exception\ConflictException;
 use OCA\Interspace\Exception\ForbiddenException;
 use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\RuleViolationException;
@@ -63,6 +66,7 @@ final class ReservationService {
 	public const CODE_UNKNOWN_USER = 'unknown_user';
 	public const CODE_OWNER_AS_PARTICIPANT = 'owner_as_participant';
 	public const CODE_INVALID_RANGE = 'invalid_range';
+	public const MAX_REASON_LENGTH = 1000;
 	private const DATE_FORMAT = 'Y-m-d';
 
 	/**
@@ -125,15 +129,7 @@ final class ReservationService {
 	 * Owners and administrators of any booked resource may change and delete a series.
 	 */
 	public function canManage(IUser $user, SeriesSnapshot $snapshot): bool {
-		if ($snapshot->isOwner($user->getUID())) {
-			return true;
-		}
-		foreach ($this->resources->findByIds($snapshot->resourceIds) as $resource) {
-			if ($this->permissions->isResourceAdmin($user, $resource)) {
-				return true;
-			}
-		}
-		return false;
+		return $snapshot->isOwner($user->getUID()) || $this->canDecide($user, $snapshot);
 	}
 
 	/**
@@ -227,6 +223,86 @@ final class ReservationService {
 	}
 
 	/**
+	 * Approve a pending series. Only administrators of a booked resource may decide.
+	 *
+	 * @throws NotFoundException
+	 * @throws ForbiddenException
+	 * @throws ConflictException if the series is not pending
+	 */
+	public function approve(IUser $admin, int $reservationId): SeriesSnapshot {
+		$snapshot = $this->decide($admin, $reservationId, ReservationStatus::Approved);
+		$this->events->dispatchTyped(new ReservationApprovedEvent($snapshot, $admin->getUID()));
+		return $snapshot;
+	}
+
+	/**
+	 * Reject a pending series. The reason is passed on to the notification.
+	 *
+	 * @throws NotFoundException
+	 * @throws ForbiddenException
+	 * @throws ConflictException if the series is not pending
+	 * @throws ValidationException if the reason is too long
+	 */
+	public function reject(IUser $admin, int $reservationId, ?string $reason): SeriesSnapshot {
+		$input = new InputReader(['reason' => $reason]);
+		$reason = $input->optionalString('reason', self::MAX_REASON_LENGTH);
+		$input->throwIfInvalid();
+		$snapshot = $this->decide($admin, $reservationId, ReservationStatus::Rejected);
+		$this->events->dispatchTyped(new ReservationRejectedEvent($snapshot, $admin->getUID(), $reason));
+		return $snapshot;
+	}
+
+	/**
+	 * Pending series on resources the user administers, oldest request first.
+	 *
+	 * @return list<SeriesSnapshot>
+	 */
+	public function pendingFor(IUser $admin): array {
+		$administered = [];
+		foreach ($this->resources->findAll(includeHidden: true) as $resource) {
+			if ($this->permissions->isResourceAdmin($admin, $resource)) {
+				$administered[] = $resource->getId();
+			}
+		}
+		return array_map(
+			fn (ReservationSeries $series): SeriesSnapshot => $this->snapshot($series->getId()),
+			$this->series->findByStatusForResources(ReservationStatus::Pending, $administered),
+		);
+	}
+
+	/**
+	 * Administrators of any booked resource may approve or reject.
+	 */
+	public function canDecide(IUser $user, SeriesSnapshot $snapshot): bool {
+		foreach ($this->resources->findByIds($snapshot->resourceIds) as $resource) {
+			if ($this->permissions->isResourceAdmin($user, $resource)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @throws NotFoundException
+	 * @throws ForbiddenException
+	 * @throws ConflictException
+	 */
+	private function decide(IUser $admin, int $reservationId, ReservationStatus $target): SeriesSnapshot {
+		$snapshot = $this->find($reservationId)->snapshot;
+		if (!$this->canDecide($admin, $snapshot)) {
+			throw new ForbiddenException('Only administrators of the booked resources may approve or reject');
+		}
+		$series = $snapshot->series;
+		if (!$series->getReservationStatus()->canTransitionTo($target)) {
+			throw new ConflictException("The reservation is {$series->getReservationStatus()->key()} and cannot be {$target->key()}");
+		}
+		$series->setReservationStatus($target);
+		$series->setUpdatedAt($this->time->getTime());
+		$this->series->update($series);
+		return new SeriesSnapshot($series, $snapshot->reservations, $snapshot->resourceIds, $snapshot->participants);
+	}
+
+	/**
 	 * Occurrences on the given resources within [start, end), as visible to the user.
 	 *
 	 * @param list<int> $resourceIds resources the user cannot view are ignored
@@ -248,7 +324,7 @@ final class ReservationService {
 
 		/** @var array<int, list<ResourceBooking>> $byReservation */
 		$byReservation = [];
-		foreach ($this->reservations->findBookings($visible, $start, $end, ReservationStatus::blocking()) as $booking) {
+		foreach ($this->reservations->findBookings($visible, $start, $end, ReservationStatus::visible()) as $booking) {
 			$byReservation[$booking->reservationId][] = $booking;
 		}
 		$seriesIds = array_values(array_unique(array_map(static fn (array $bookings): int => $bookings[0]->seriesId, $byReservation)));

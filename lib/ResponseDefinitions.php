@@ -128,6 +128,10 @@ namespace OCA\Interspace;
  *     canEdit: bool,
  * }
  *
+ * @psalm-type InterspaceSettings = array{
+ *     pendingBlocksSlots: bool,
+ * }
+ *
  * @psalm-type InterspaceMe = array{
  *     userId: string,
  *     isAppAdmin: bool,
