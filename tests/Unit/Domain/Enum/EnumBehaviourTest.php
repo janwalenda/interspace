@@ -25,6 +25,23 @@ final class EnumBehaviourTest extends TestCase {
 		self::assertFalse(ReservationStatus::Cancelled->isBlocking());
 	}
 
+	public function testPendingBlockingIsConfigurable(): void {
+		self::assertSame([ReservationStatus::Approved], ReservationStatus::blocking(pendingBlocks: false));
+		self::assertSame([ReservationStatus::Approved, ReservationStatus::Pending], ReservationStatus::visible());
+	}
+
+	public function testOnlyPendingReservationsCanBeDecided(): void {
+		self::assertTrue(ReservationStatus::Pending->canTransitionTo(ReservationStatus::Approved));
+		self::assertTrue(ReservationStatus::Pending->canTransitionTo(ReservationStatus::Rejected));
+		self::assertFalse(ReservationStatus::Pending->canTransitionTo(ReservationStatus::Cancelled));
+		self::assertFalse(ReservationStatus::Pending->canTransitionTo(ReservationStatus::Pending));
+		foreach ([ReservationStatus::Approved, ReservationStatus::Rejected, ReservationStatus::Cancelled] as $status) {
+			foreach (ReservationStatus::cases() as $target) {
+				self::assertFalse($status->canTransitionTo($target), "{$status->name} -> {$target->name}");
+			}
+		}
+	}
+
 	public function testBookPermissionIncludesView(): void {
 		self::assertTrue(PermissionLevel::Book->includes(PermissionLevel::View));
 		self::assertTrue(PermissionLevel::Book->includes(PermissionLevel::Book));

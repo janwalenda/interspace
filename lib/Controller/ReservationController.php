@@ -12,6 +12,7 @@ namespace OCA\Interspace\Controller;
 use OCA\Interspace\AppInfo\Application;
 use OCA\Interspace\Controller\Serializer\ReservationSerializer;
 use OCA\Interspace\Domain\Enum\ChangeScope;
+use OCA\Interspace\Exception\ConflictException;
 use OCA\Interspace\Exception\ForbiddenException;
 use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\RuleViolationException;
@@ -21,6 +22,7 @@ use OCA\Interspace\Service\Input\InputReader;
 use OCA\Interspace\Service\Input\ReservationInput;
 use OCA\Interspace\Service\OccupancyEntry;
 use OCA\Interspace\Service\ReservationService;
+use OCA\Interspace\Service\SeriesSnapshot;
 use OCA\Interspace\Service\UserContext;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -248,6 +250,93 @@ final class ReservationController extends OCSController {
 		} catch (ValidationException $e) {
 			return $this->invalid($e);
 		}
+	}
+
+	/**
+	 * List reservations waiting for the current user's approval
+	 *
+	 * @return DataResponse<Http::STATUS_OK, list<InterspaceReservation>, array{}>|DataResponse<Http::STATUS_FORBIDDEN, InterspaceError, array{}>
+	 *
+	 * 200: Pending reservations on resources the user administers, oldest request first
+	 * 403: Not signed in
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/reservations/pending')]
+	public function pending(): DataResponse {
+		try {
+			return new DataResponse(array_values(array_filter(array_map(
+				fn (SeriesSnapshot $snapshot): ?array => isset($snapshot->reservations[0]) ? $this->serializer->reservation($snapshot->reservations[0], $snapshot, true) : null,
+				$this->service->pendingFor($this->userContext->user()),
+			))));
+		} catch (ForbiddenException $e) {
+			return $this->forbidden($e);
+		}
+	}
+
+	/**
+	 * Approve a pending reservation
+	 *
+	 * @param int $id ID of any occurrence of the series
+	 * @return DataResponse<Http::STATUS_OK, InterspaceReservation, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
+	 *
+	 * 200: Reservation approved
+	 * 403: Not an administrator of the booked resources
+	 * 404: Reservation not found
+	 * 409: The reservation is not pending
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/reservations/{id}/approve', requirements: ['id' => '\d+'])]
+	public function approve(int $id): DataResponse {
+		try {
+			return new DataResponse($this->decided($id, $this->service->approve($this->userContext->user(), $id)));
+		} catch (ForbiddenException $e) {
+			return $this->forbidden($e);
+		} catch (NotFoundException $e) {
+			return $this->notFound($e);
+		} catch (ConflictException $e) {
+			return $this->conflict($e);
+		}
+	}
+
+	/**
+	 * Reject a pending reservation
+	 *
+	 * @param int $id ID of any occurrence of the series
+	 * @param string|null $reason Reason passed on to the requester
+	 * @return DataResponse<Http::STATUS_OK, InterspaceReservation, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
+	 *
+	 * 200: Reservation rejected
+	 * 400: Reason too long
+	 * 403: Not an administrator of the booked resources
+	 * 404: Reservation not found
+	 * 409: The reservation is not pending
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/reservations/{id}/reject', requirements: ['id' => '\d+'])]
+	public function reject(int $id, ?string $reason = null): DataResponse {
+		try {
+			return new DataResponse($this->decided($id, $this->service->reject($this->userContext->user(), $id, $reason)));
+		} catch (ForbiddenException $e) {
+			return $this->forbidden($e);
+		} catch (NotFoundException $e) {
+			return $this->notFound($e);
+		} catch (ConflictException $e) {
+			return $this->conflict($e);
+		} catch (ValidationException $e) {
+			return $this->invalid($e);
+		}
+	}
+
+	/**
+	 * @return InterspaceReservation
+	 */
+	private function decided(int $reservationId, SeriesSnapshot $snapshot): array {
+		foreach ($snapshot->reservations as $reservation) {
+			if ($reservation->getId() === $reservationId) {
+				return $this->serializer->reservation($reservation, $snapshot, true);
+			}
+		}
+		throw NotFoundException::entity('Reservation', $reservationId);
 	}
 
 	/**
