@@ -9,10 +9,14 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\AppInfo;
 
+use OCA\Interspace\Listener\GroupDeletedListener;
+use OCA\Interspace\Listener\UserDeletedListener;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
+use OCP\Group\Events\GroupDeletedEvent;
+use OCP\User\Events\UserDeletedEvent;
 
 /**
  * Entry point of the app, instantiated by Nextcloud during app loading.
@@ -31,7 +35,8 @@ final class Application extends App implements IBootstrap {
 
 	#[\Override]
 	public function register(IRegistrationContext $context): void {
-		// Services, listeners and middlewares are registered here as the app grows.
+		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
+		$context->registerEventListener(GroupDeletedEvent::class, GroupDeletedListener::class);
 	}
 
 	#[\Override]

@@ -40,6 +40,17 @@ namespace OCA\Interspace;
  *     label: string|null,
  * }
  *
+ * @psalm-type InterspaceMe = array{
+ *     userId: string,
+ *     isAppAdmin: bool,
+ * }
+ *
+ * @psalm-type InterspaceAdminGroups = array{
+ *     scope: string,
+ *     scopeId: int|null,
+ *     groups: list<string>,
+ * }
+ *
  * @psalm-api
  */
 final class ResponseDefinitions {

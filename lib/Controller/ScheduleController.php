@@ -14,11 +14,14 @@ use OCA\Interspace\Controller\Serializer\ScheduleSerializer;
 use OCA\Interspace\Db\Schedule;
 use OCA\Interspace\Domain\Schedule\GeneratedSlot;
 use OCA\Interspace\Exception\ConflictException;
+use OCA\Interspace\Exception\ForbiddenException;
 use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\ValidationException;
 use OCA\Interspace\ResponseDefinitions;
 use OCA\Interspace\Service\Input\ScheduleInput;
+use OCA\Interspace\Service\PermissionService;
 use OCA\Interspace\Service\ScheduleService;
+use OCA\Interspace\Service\UserContext;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -29,8 +32,8 @@ use OCP\IRequest;
 /**
  * Schedules and their slot layouts.
  *
- * Reading is open to all signed-in users; changes require a Nextcloud administrator until the
- * app's own administrator groups exist (#15).
+ * Reading is open to all signed-in users. Creating and deleting schedules requires an Interspace
+ * administrator; updating requires an administrator of the schedule.
  *
  * @psalm-import-type InterspaceError from ResponseDefinitions
  * @psalm-import-type InterspaceSchedule from ResponseDefinitions
@@ -47,6 +50,8 @@ final class ScheduleController extends OCSController {
 		IRequest $request,
 		private readonly ScheduleService $service,
 		private readonly ScheduleSerializer $serializer,
+		private readonly PermissionService $permissions,
+		private readonly UserContext $userContext,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -122,14 +127,17 @@ final class ScheduleController extends OCSController {
 	 * @param string|null $description Optional description
 	 * @param int $weekStart First day of the week (ISO, 1 = Monday)
 	 * @param int $daysVisible Number of days shown at once (1-7)
-	 * @return DataResponse<Http::STATUS_CREATED, InterspaceScheduleDetails, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, InterspaceError, array{}>
+	 * @return DataResponse<Http::STATUS_CREATED, InterspaceScheduleDetails, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, InterspaceError, array{}>
 	 *
 	 * 201: Schedule created
 	 * 400: Invalid input
+	 * 403: Not an Interspace administrator
 	 */
+	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/schedules')]
 	public function create(string $name, string $timezone, array $slots, ?string $description = null, int $weekStart = 1, int $daysVisible = 7): DataResponse {
 		try {
+			$this->permissions->requireAppAdmin($this->userContext->user());
 			$input = ScheduleInput::fromArray([
 				'name' => $name,
 				'timezone' => $timezone,
@@ -140,6 +148,8 @@ final class ScheduleController extends OCSController {
 			]);
 			$schedule = $this->service->create($input);
 			return new DataResponse($this->serializer->details($schedule, $input->layout), Http::STATUS_CREATED);
+		} catch (ForbiddenException $e) {
+			return $this->forbidden($e);
 		} catch (ValidationException $e) {
 			return $this->invalid($e);
 		}
@@ -155,15 +165,19 @@ final class ScheduleController extends OCSController {
 	 * @param string|null $description Optional description
 	 * @param int $weekStart First day of the week (ISO, 1 = Monday)
 	 * @param int $daysVisible Number of days shown at once (1-7)
-	 * @return DataResponse<Http::STATUS_OK, InterspaceScheduleDetails, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, InterspaceError, array{}>
+	 * @return DataResponse<Http::STATUS_OK, InterspaceScheduleDetails, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, InterspaceError, array{}>
 	 *
 	 * 200: Schedule updated
 	 * 400: Invalid input
+	 * 403: Not an administrator of the schedule
 	 * 404: Schedule not found
 	 */
+	#[NoAdminRequired]
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/schedules/{id}', requirements: ['id' => '\d+'])]
 	public function update(int $id, string $name, string $timezone, array $slots, ?string $description = null, int $weekStart = 1, int $daysVisible = 7): DataResponse {
 		try {
+			$this->service->find($id);
+			$this->permissions->requireScheduleAdmin($this->userContext->user(), $id);
 			$input = ScheduleInput::fromArray([
 				'name' => $name,
 				'timezone' => $timezone,
@@ -174,6 +188,8 @@ final class ScheduleController extends OCSController {
 			]);
 			$schedule = $this->service->update($id, $input);
 			return new DataResponse($this->serializer->details($schedule, $input->layout));
+		} catch (ForbiddenException $e) {
+			return $this->forbidden($e);
 		} catch (ValidationException $e) {
 			return $this->invalid($e);
 		} catch (NotFoundException $e) {
@@ -185,17 +201,22 @@ final class ScheduleController extends OCSController {
 	 * Delete a schedule without resources
 	 *
 	 * @param int $id ID of the schedule
-	 * @return DataResponse<Http::STATUS_NO_CONTENT, array{}, array{}>|DataResponse<Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
+	 * @return DataResponse<Http::STATUS_NO_CONTENT, array{}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
 	 *
 	 * 204: Schedule deleted
+	 * 403: Not an Interspace administrator
 	 * 404: Schedule not found
 	 * 409: The schedule still has resources
 	 */
+	#[NoAdminRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/api/v1/schedules/{id}', requirements: ['id' => '\d+'])]
 	public function destroy(int $id): DataResponse {
 		try {
+			$this->permissions->requireAppAdmin($this->userContext->user());
 			$this->service->delete($id);
 			return new DataResponse([], Http::STATUS_NO_CONTENT);
+		} catch (ForbiddenException $e) {
+			return $this->forbidden($e);
 		} catch (NotFoundException $e) {
 			return $this->notFound($e);
 		} catch (ConflictException $e) {
