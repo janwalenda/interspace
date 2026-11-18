@@ -13,6 +13,10 @@ Interspace uses Nextcloud's own building blocks:
 
 Early development. See the [milestones](https://github.com/janwalenda/interspace/milestones) for the roadmap.
 
+## Development
+
+See [docs/development.md](docs/development.md) for the local setup and [CONTRIBUTING.md](CONTRIBUTING.md) for the binding coding and testing standards.
+
 ## License
 
 AGPL-3.0-or-later
