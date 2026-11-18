@@ -1,0 +1,205 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Interspace\Controller;
+
+use OCA\Interspace\AppInfo\Application;
+use OCA\Interspace\Controller\Serializer\ScheduleSerializer;
+use OCA\Interspace\Db\Schedule;
+use OCA\Interspace\Domain\Schedule\GeneratedSlot;
+use OCA\Interspace\Exception\ConflictException;
+use OCA\Interspace\Exception\NotFoundException;
+use OCA\Interspace\Exception\ValidationException;
+use OCA\Interspace\ResponseDefinitions;
+use OCA\Interspace\Service\Input\ScheduleInput;
+use OCA\Interspace\Service\ScheduleService;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\ApiRoute;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\AppFramework\OCSController;
+use OCP\IRequest;
+
+/**
+ * Schedules and their slot layouts.
+ *
+ * Reading is open to all signed-in users; changes require a Nextcloud administrator until the
+ * app's own administrator groups exist (#15).
+ *
+ * @psalm-import-type InterspaceError from ResponseDefinitions
+ * @psalm-import-type InterspaceSchedule from ResponseDefinitions
+ * @psalm-import-type InterspaceScheduleDetails from ResponseDefinitions
+ * @psalm-import-type InterspaceGeneratedSlot from ResponseDefinitions
+ * @psalm-api actions are invoked by the Nextcloud router
+ */
+final class ScheduleController extends OCSController {
+	use ErrorResponses;
+
+	private const DEFAULT_SLOT_DAYS = 7;
+
+	public function __construct(
+		IRequest $request,
+		private readonly ScheduleService $service,
+		private readonly ScheduleSerializer $serializer,
+	) {
+		parent::__construct(Application::APP_ID, $request);
+	}
+
+	/**
+	 * List all schedules
+	 *
+	 * @return DataResponse<Http::STATUS_OK, list<InterspaceSchedule>, array{}>
+	 *
+	 * 200: Schedules ordered by name
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/schedules')]
+	public function index(): DataResponse {
+		return new DataResponse(array_map(
+			fn (Schedule $schedule): array => $this->serializer->schedule($schedule),
+			$this->service->findAll(),
+		));
+	}
+
+	/**
+	 * Get a schedule with its slot layout
+	 *
+	 * @param int $id ID of the schedule
+	 * @return DataResponse<Http::STATUS_OK, InterspaceScheduleDetails, array{}>|DataResponse<Http::STATUS_NOT_FOUND, InterspaceError, array{}>
+	 *
+	 * 200: Schedule returned
+	 * 404: Schedule not found
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/schedules/{id}', requirements: ['id' => '\d+'])]
+	public function show(int $id): DataResponse {
+		try {
+			return new DataResponse($this->serializer->details($this->service->find($id), $this->service->layout($id)));
+		} catch (NotFoundException $e) {
+			return $this->notFound($e);
+		}
+	}
+
+	/**
+	 * Get the concrete slots of a schedule for consecutive days
+	 *
+	 * @param int $id ID of the schedule
+	 * @param string $from First local day (Y-m-d) in the schedule time zone
+	 * @param int $days Number of days, 1 to 62
+	 * @return DataResponse<Http::STATUS_OK, list<InterspaceGeneratedSlot>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, InterspaceError, array{}>
+	 *
+	 * 200: Slots ordered by start time
+	 * 400: Invalid date or number of days
+	 * 404: Schedule not found
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/schedules/{id}/slots', requirements: ['id' => '\d+'])]
+	public function slots(int $id, string $from, int $days = self::DEFAULT_SLOT_DAYS): DataResponse {
+		try {
+			return new DataResponse(array_map(
+				fn (GeneratedSlot $slot): array => $this->serializer->generatedSlot($slot),
+				$this->service->generateSlots($id, $from, $days),
+			));
+		} catch (NotFoundException $e) {
+			return $this->notFound($e);
+		} catch (ValidationException $e) {
+			return $this->invalid($e);
+		}
+	}
+
+	/**
+	 * Create a schedule
+	 *
+	 * @param string $name Name of the schedule
+	 * @param string $timezone IANA time zone, e.g. Europe/Berlin
+	 * @param list<array{weekday?: int|null, startMinute: int, endMinute: int, bookable?: bool, label?: string|null}> $slots Slot layout; minutes from local midnight
+	 * @param string|null $description Optional description
+	 * @param int $weekStart First day of the week (ISO, 1 = Monday)
+	 * @param int $daysVisible Number of days shown at once (1-7)
+	 * @return DataResponse<Http::STATUS_CREATED, InterspaceScheduleDetails, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, InterspaceError, array{}>
+	 *
+	 * 201: Schedule created
+	 * 400: Invalid input
+	 */
+	#[ApiRoute(verb: 'POST', url: '/api/v1/schedules')]
+	public function create(string $name, string $timezone, array $slots, ?string $description = null, int $weekStart = 1, int $daysVisible = 7): DataResponse {
+		try {
+			$input = ScheduleInput::fromArray([
+				'name' => $name,
+				'timezone' => $timezone,
+				'slots' => $slots,
+				'description' => $description,
+				'weekStart' => $weekStart,
+				'daysVisible' => $daysVisible,
+			]);
+			$schedule = $this->service->create($input);
+			return new DataResponse($this->serializer->details($schedule, $input->layout), Http::STATUS_CREATED);
+		} catch (ValidationException $e) {
+			return $this->invalid($e);
+		}
+	}
+
+	/**
+	 * Replace a schedule and its slot layout
+	 *
+	 * @param int $id ID of the schedule
+	 * @param string $name Name of the schedule
+	 * @param string $timezone IANA time zone, e.g. Europe/Berlin
+	 * @param list<array{weekday?: int|null, startMinute: int, endMinute: int, bookable?: bool, label?: string|null}> $slots Slot layout; minutes from local midnight
+	 * @param string|null $description Optional description
+	 * @param int $weekStart First day of the week (ISO, 1 = Monday)
+	 * @param int $daysVisible Number of days shown at once (1-7)
+	 * @return DataResponse<Http::STATUS_OK, InterspaceScheduleDetails, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND, InterspaceError, array{}>
+	 *
+	 * 200: Schedule updated
+	 * 400: Invalid input
+	 * 404: Schedule not found
+	 */
+	#[ApiRoute(verb: 'PUT', url: '/api/v1/schedules/{id}', requirements: ['id' => '\d+'])]
+	public function update(int $id, string $name, string $timezone, array $slots, ?string $description = null, int $weekStart = 1, int $daysVisible = 7): DataResponse {
+		try {
+			$input = ScheduleInput::fromArray([
+				'name' => $name,
+				'timezone' => $timezone,
+				'slots' => $slots,
+				'description' => $description,
+				'weekStart' => $weekStart,
+				'daysVisible' => $daysVisible,
+			]);
+			$schedule = $this->service->update($id, $input);
+			return new DataResponse($this->serializer->details($schedule, $input->layout));
+		} catch (ValidationException $e) {
+			return $this->invalid($e);
+		} catch (NotFoundException $e) {
+			return $this->notFound($e);
+		}
+	}
+
+	/**
+	 * Delete a schedule without resources
+	 *
+	 * @param int $id ID of the schedule
+	 * @return DataResponse<Http::STATUS_NO_CONTENT, array{}, array{}>|DataResponse<Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
+	 *
+	 * 204: Schedule deleted
+	 * 404: Schedule not found
+	 * 409: The schedule still has resources
+	 */
+	#[ApiRoute(verb: 'DELETE', url: '/api/v1/schedules/{id}', requirements: ['id' => '\d+'])]
+	public function destroy(int $id): DataResponse {
+		try {
+			$this->service->delete($id);
+			return new DataResponse([], Http::STATUS_NO_CONTENT);
+		} catch (NotFoundException $e) {
+			return $this->notFound($e);
+		} catch (ConflictException $e) {
+			return $this->conflict($e);
+		}
+	}
+}
