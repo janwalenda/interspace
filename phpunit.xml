@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  - SPDX-FileCopyrightText: 2026 Interspace contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+		 xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+		 bootstrap="tests/bootstrap-unit.php"
+		 cacheDirectory=".phpunit.cache"
+		 colors="true"
+		 executionOrder="random"
+		 failOnRisky="true"
+		 failOnWarning="true"
+		 failOnDeprecation="true"
+		 failOnNotice="true"
+		 beStrictAboutOutputDuringTests="true"
+		 beStrictAboutCoverageMetadata="true"
+		 requireCoverageMetadata="true">
+	<testsuites>
+		<testsuite name="unit">
+			<directory>tests/Unit</directory>
+		</testsuite>
+	</testsuites>
+	<source>
+		<include>
+			<directory suffix=".php">lib</directory>
+		</include>
+	</source>
+</phpunit>

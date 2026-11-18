@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Interspace contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Copy next to the docker-compose.yml of a Nextcloud Docker setup and set
+# INTERSPACE_REPO in its .env (defaults to ../../repos/interspace).
+# Adds the app as a bind mount and Mailpit as a mail catcher (UI: http://localhost:8025).
+services:
+  app:
+    volumes:
+      - ${INTERSPACE_REPO:-../../repos/interspace}:/var/www/html/custom_apps/interspace
+    depends_on:
+      mailpit:
+        condition: service_started
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_UI_PORT:-8025}:8025"
