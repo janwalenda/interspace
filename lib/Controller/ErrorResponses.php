@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Interspace\Controller;
 
 use OCA\Interspace\Exception\ConflictException;
+use OCA\Interspace\Exception\ForbiddenException;
 use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\ValidationError;
 use OCA\Interspace\Exception\ValidationException;
@@ -38,6 +39,13 @@ trait ErrorResponses {
 			'message' => 'Validation failed',
 			'errors' => array_map(static fn (ValidationError $error): array => $error->toArray(), $e->errors),
 		], Http::STATUS_BAD_REQUEST);
+	}
+
+	/**
+	 * @return DataResponse<Http::STATUS_FORBIDDEN, InterspaceError, array{}>
+	 */
+	private function forbidden(ForbiddenException $e): DataResponse {
+		return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
 	}
 
 	/**

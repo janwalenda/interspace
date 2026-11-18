@@ -13,8 +13,10 @@ use OCA\Interspace\Controller\ErrorResponses;
 use OCA\Interspace\Controller\ScheduleController;
 use OCA\Interspace\Service\ScheduleService;
 use OCA\Interspace\Tests\Integration\DatabaseTestCase;
+use OCA\Interspace\Tests\Integration\TestUsers;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
+use OCP\IUser;
 use OCP\Server;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversTrait;
@@ -24,12 +26,46 @@ use PHPUnit\Framework\Attributes\CoversTrait;
 final class ScheduleControllerTest extends DatabaseTestCase {
 	private const SLOTS = [['startMinute' => 480, 'endMinute' => 720]];
 
+	private static TestUsers $testUsers;
+	private static IUser $admin;
+	private static IUser $plain;
+
 	private ScheduleController $controller;
+
+	#[\Override]
+	public static function setUpBeforeClass(): void {
+		self::$testUsers = new TestUsers();
+		self::$admin = self::$testUsers->user('admin', ['admin']);
+		self::$plain = self::$testUsers->user('plain');
+	}
+
+	#[\Override]
+	public static function tearDownAfterClass(): void {
+		self::$testUsers->cleanUp();
+	}
 
 	#[\Override]
 	protected function setUp(): void {
 		parent::setUp();
+		TestUsers::signIn(self::$admin);
 		$this->controller = Server::get(ScheduleController::class);
+	}
+
+	#[\Override]
+	protected function tearDown(): void {
+		TestUsers::signIn(null);
+		parent::tearDown();
+	}
+
+	public function testOnlyAdministratorsMayChangeSchedules(): void {
+		$id = $this->id($this->body($this->controller->create('Main', 'UTC', self::SLOTS), Http::STATUS_CREATED));
+		TestUsers::signIn(self::$plain);
+
+		$this->body($this->controller->index(), Http::STATUS_OK);
+		$this->body($this->controller->show($id), Http::STATUS_OK);
+		$this->body($this->controller->create('Mine', 'UTC', self::SLOTS), Http::STATUS_FORBIDDEN);
+		$this->body($this->controller->update($id, 'Mine', 'UTC', self::SLOTS), Http::STATUS_FORBIDDEN);
+		$this->body($this->controller->destroy($id), Http::STATUS_FORBIDDEN);
 	}
 
 	public function testCreateShowListAndSlots(): void {

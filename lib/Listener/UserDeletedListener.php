@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Interspace\Listener;
+
+use OCA\Interspace\Db\CalendarTokenMapper;
+use OCA\Interspace\Db\ParticipantMapper;
+use OCA\Interspace\Db\PermissionMapper;
+use OCA\Interspace\Domain\Enum\PrincipalType;
+use OCP\EventDispatcher\Event;
+use OCP\EventDispatcher\IEventListener;
+use OCP\User\Events\UserDeletedEvent;
+
+/**
+ * Removes permissions, participations and calendar tokens of deleted users.
+ * Reservation series owned by the user are kept as history.
+ *
+ * @template-implements IEventListener<Event>
+ */
+final class UserDeletedListener implements IEventListener {
+	/**
+	 * @psalm-api instantiated by the Nextcloud DI container
+	 */
+	public function __construct(
+		private readonly PermissionMapper $permissions,
+		private readonly ParticipantMapper $participants,
+		private readonly CalendarTokenMapper $tokens,
+	) {
+	}
+
+	#[\Override]
+	public function handle(Event $event): void {
+		if (!$event instanceof UserDeletedEvent) {
+			return;
+		}
+		$userId = $event->getUser()->getUID();
+		$this->permissions->deleteByPrincipal(PrincipalType::User, $userId);
+		$this->participants->deleteByUser($userId);
+		$this->tokens->deleteByOwner($userId);
+	}
+}
