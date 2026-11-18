@@ -13,6 +13,8 @@ namespace OCA\Interspace\Domain\Enum;
  * Kind of Nextcloud principal a permission is granted to.
  */
 enum PrincipalType: int {
+	use KeyedEnum;
+
 	/** A Nextcloud user id. */
 	case User = 1;
 	/** A Nextcloud group id. */

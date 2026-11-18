@@ -13,6 +13,8 @@ namespace OCA\Interspace\Domain\Enum;
  * Availability of a resource. The integer values are persisted and must never change.
  */
 enum ResourceStatus: int {
+	use KeyedEnum;
+
 	/** Visible and bookable. */
 	case Available = 1;
 	/** Visible but not bookable, e.g. under maintenance. */

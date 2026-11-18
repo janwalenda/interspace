@@ -13,6 +13,8 @@ namespace OCA\Interspace\Domain\Enum;
  * Lifecycle status of a reservation series. The integer values are persisted and must never change.
  */
 enum ReservationStatus: int {
+	use KeyedEnum;
+
 	/** Confirmed; blocks the booked time. */
 	case Approved = 1;
 	/** Waiting for approval by a resource administrator; blocks the booked time. */
