@@ -134,6 +134,14 @@ namespace OCA\Interspace;
  *
  * @psalm-type InterspaceNotificationPreferences = array<string, bool>
  *
+ * @psalm-type InterspaceCalendarToken = array{
+ *     id: int,
+ *     scope: string,
+ *     resourceId: int|null,
+ *     url: string,
+ *     createdAt: int,
+ * }
+ *
  * @psalm-type InterspaceMe = array{
  *     userId: string,
  *     isAppAdmin: bool,
