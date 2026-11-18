@@ -61,6 +61,8 @@ No new logic is merged without tests.
 
 - One test class per production class; one rule class → one test class.
 - Declare `#[CoversClass]` for the classes under test and `#[UsesClass]` for every other production class a test executes; CI fails on undeclared code when collecting coverage.
+- Our classes are `final` and are not mocked. Pure logic is unit-tested; services and controllers are tested in the integration suite against a real Nextcloud. Only `OCP\` interfaces (e.g. `IMailer`) are mocked.
+- Bump the app version in `appinfo/info.xml` when adding migrations or routes; Nextcloud caches attribute routes per app version.
 - Use data providers for edge cases (time zones, DST, month ends, leap years).
 - Tests must be deterministic: inject clocks (`OCP\AppFramework\Utility\ITimeFactory` / `Psr\Clock\ClockInterface`), never call `time()` in production code.
 
