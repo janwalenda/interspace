@@ -1,0 +1,69 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Interspace contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+# Development environment
+
+## Requirements
+
+- Docker (OrbStack or Docker Desktop)
+- Node.js 24 and npm 11
+- PHP 8.2+ with Composer, **or** use `scripts/composer-docker.sh` which runs Composer in Docker
+
+## Run the app in a Docker Nextcloud
+
+1. Use any Nextcloud 34 Docker Compose setup (official `nextcloud:34` image).
+2. Copy [`dev/docker-compose.override.yml`](../dev/docker-compose.override.yml) next to its `docker-compose.yml`
+   and set `INTERSPACE_REPO` in its `.env` to the path of this repository.
+   The override mounts the repository as `custom_apps/interspace` and adds Mailpit.
+3. If host ports collide with other projects, extend the local override, for example:
+
+   ```yaml
+   services:
+     app:
+       ports: !reset []   # reach Nextcloud through the OrbStack domain instead
+   ```
+
+4. Start and enable the app:
+
+   ```sh
+   docker compose up -d
+   npm ci && npm run build          # in this repository
+   composer install                 # or: scripts/composer-docker.sh install
+   docker compose exec --user www-data app php occ app:enable interspace
+   ```
+
+5. Open Nextcloud; *Interspace* appears in the app navigation.
+
+## Mail
+
+Point Nextcloud's mail server at Mailpit so booking mails are caught locally:
+
+```sh
+docker compose exec --user www-data app php occ config:system:set mail_smtpmode --value smtp
+docker compose exec --user www-data app php occ config:system:set mail_smtphost --value mailpit
+docker compose exec --user www-data app php occ config:system:set mail_smtpport --value 1025 --type integer
+docker compose exec --user www-data app php occ config:system:set mail_from_address --value nextcloud
+docker compose exec --user www-data app php occ config:system:set mail_domain --value interspace.local
+# the admin needs an email address for the "send test email" button
+docker compose exec --user www-data app php occ user:setting admin settings email admin@interspace.local
+```
+
+Verify with *Administration settings → Basic settings → Send email*; the message appears in Mailpit.
+
+The Mailpit UI is at <http://localhost:8025>.
+
+## Integration tests
+
+Integration tests run inside the Nextcloud container against its configured database:
+
+```sh
+docker compose exec --user www-data -w /var/www/html/custom_apps/interspace app \
+  php vendor/bin/phpunit -c phpunit.integration.xml
+```
+
+Outside Docker, set `NEXTCLOUD_ROOT` to the Nextcloud installation and run `composer test:integration`.
+
+## Frontend development
+
+`npm run watch` rebuilds `js/` on change; reload the browser to pick up the new bundle.
