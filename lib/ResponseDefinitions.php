@@ -132,6 +132,8 @@ namespace OCA\Interspace;
  *     pendingBlocksSlots: bool,
  * }
  *
+ * @psalm-type InterspaceNotificationPreferences = array<string, bool>
+ *
  * @psalm-type InterspaceMe = array{
  *     userId: string,
  *     isAppAdmin: bool,

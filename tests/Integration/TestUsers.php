@@ -40,6 +40,7 @@ final class TestUsers {
 		if ($user === false) {
 			throw new RuntimeException("Could not create test user {$name}");
 		}
+		$user->setSystemEMailAddress($this->email($name));
 		$this->users[] = $user;
 		foreach ($groupIds as $groupId) {
 			$group = Server::get(IGroupManager::class)->get($groupId === 'admin' ? 'admin' : $this->groupId($groupId));
@@ -57,6 +58,10 @@ final class TestUsers {
 			throw new RuntimeException("Could not create test group {$name}");
 		}
 		$this->groups[] = $group;
+	}
+
+	public function email(string $name): string {
+		return $this->userId($name) . '@example.com';
 	}
 
 	public function userId(string $name): string {

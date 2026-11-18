@@ -1,0 +1,328 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Interspace\Mail;
+
+use DateTimeZone;
+use OCA\Interspace\AppInfo\Application;
+use OCA\Interspace\Calendar\IcsBuilder;
+use OCA\Interspace\Db\BookableResource;
+use OCA\Interspace\Db\BookableResourceMapper;
+use OCA\Interspace\Db\Schedule;
+use OCA\Interspace\Domain\Enum\MailType;
+use OCA\Interspace\Domain\Enum\ParticipantRole;
+use OCA\Interspace\Domain\Enum\ReservationStatus;
+use OCA\Interspace\Service\NotificationPreferences;
+use OCA\Interspace\Service\PermissionService;
+use OCA\Interspace\Service\ScheduleService;
+use OCA\Interspace\Service\SeriesSnapshot;
+use OCP\IDateTimeFormatter;
+use OCP\IL10N;
+use OCP\IURLGenerator;
+use OCP\IUser;
+use OCP\IUserManager;
+use OCP\L10N\IFactory;
+use OCP\Mail\IMailer;
+use Psr\Log\LoggerInterface;
+use Throwable;
+
+/**
+ * Sends reservation notifications through Nextcloud's mailer (system SMTP).
+ *
+ * Who receives what:
+ * - created: the owner a confirmation; participants, invitees and guests an invitation;
+ *   administrators an approval request if the reservation is pending
+ * - updated, deleted, approved: everybody involved except the person who made the change
+ * - rejected: the owner, with the reason
+ *
+ * Users can opt out per mail type. Failures are logged and never interrupt the booking.
+ */
+final class ReservationMailer {
+	private const TEMPLATE_PREFIX = 'interspace.';
+	private const ICS_FILENAME = 'reservation.ics';
+	private const DATE_FORMAT = 'long';
+	private const TIME_FORMAT = 'short';
+	private const SECONDS_PER_DAY = 86_400;
+
+	/**
+	 * @psalm-api instantiated by the Nextcloud DI container
+	 */
+	public function __construct(
+		private readonly IMailer $mailer,
+		private readonly IFactory $l10nFactory,
+		private readonly IDateTimeFormatter $dateTimeFormatter,
+		private readonly IURLGenerator $urlGenerator,
+		private readonly IUserManager $userManager,
+		private readonly BookableResourceMapper $resources,
+		private readonly ScheduleService $schedules,
+		private readonly PermissionService $permissions,
+		private readonly NotificationPreferences $preferences,
+		private readonly IcsBuilder $ics,
+		private readonly LoggerInterface $logger,
+	) {
+	}
+
+	public function created(SeriesSnapshot $snapshot, string $actorUid): void {
+		$this->send(MailType::Created, $snapshot, $actorUid, $this->owner($snapshot));
+		$this->send(MailType::Invitation, $snapshot, $actorUid, $this->without($actorUid, $this->people($snapshot)));
+		if ($snapshot->series->getReservationStatus() === ReservationStatus::Pending) {
+			$this->send(MailType::ApprovalRequest, $snapshot, $actorUid, $this->without($actorUid, $this->admins($snapshot)));
+		}
+	}
+
+	public function updated(SeriesSnapshot $snapshot, string $actorUid): void {
+		$this->send(MailType::Updated, $snapshot, $actorUid, $this->without($actorUid, $this->involved($snapshot)));
+		if ($snapshot->series->getReservationStatus() === ReservationStatus::Pending) {
+			$this->send(MailType::ApprovalRequest, $snapshot, $actorUid, $this->without($actorUid, $this->admins($snapshot)));
+		}
+	}
+
+	public function deleted(SeriesSnapshot $snapshot, string $actorUid): void {
+		$this->send(MailType::Deleted, $snapshot, $actorUid, $this->without($actorUid, $this->involved($snapshot)));
+	}
+
+	public function approved(SeriesSnapshot $snapshot, string $actorUid): void {
+		$this->send(MailType::Approved, $snapshot, $actorUid, $this->without($actorUid, $this->involved($snapshot)));
+	}
+
+	public function rejected(SeriesSnapshot $snapshot, string $actorUid, ?string $reason): void {
+		$this->send(MailType::Rejected, $snapshot, $actorUid, $this->without($actorUid, $this->owner($snapshot)), $reason);
+	}
+
+	/**
+	 * @param list<MailRecipient> $recipients
+	 */
+	private function send(MailType $type, SeriesSnapshot $snapshot, string $actorUid, array $recipients, ?string $reason = null): void {
+		if ($recipients === [] || $snapshot->reservations === []) {
+			return;
+		}
+		$resources = $this->resources->findByIds($snapshot->resourceIds);
+		$timeZone = $this->timeZone($resources);
+		$ics = $this->icsFor($type, $snapshot, $resources);
+
+		foreach ($recipients as $recipient) {
+			if ($recipient->user !== null && !$this->preferences->isEnabled($recipient->user, $type)) {
+				continue;
+			}
+			try {
+				$this->sendOne($type, $snapshot, $actorUid, $recipient, $resources, $timeZone, $ics, $reason);
+			} catch (Throwable $e) {
+				$this->logger->error('Could not send Interspace notification', [
+					'app' => Application::APP_ID,
+					'type' => $type->key(),
+					'series' => $snapshot->series->getReference(),
+					'exception' => $e,
+				]);
+			}
+		}
+	}
+
+	/**
+	 * @param list<BookableResource> $resources
+	 */
+	private function sendOne(MailType $type, SeriesSnapshot $snapshot, string $actorUid, MailRecipient $recipient, array $resources, DateTimeZone $timeZone, ?string $ics, ?string $reason): void {
+		$l = $this->l10nFactory->get(Application::APP_ID, $recipient->user === null
+			? $this->l10nFactory->findGenericLanguage(Application::APP_ID)
+			: $this->l10nFactory->getUserLanguage($recipient->user));
+		$series = $snapshot->series;
+		$title = $series->getTitle();
+		[$subject, $intro] = $this->texts($type, $l, $snapshot, $title, $actorUid);
+
+		$template = $this->mailer->createEMailTemplate(self::TEMPLATE_PREFIX . $type->key(), ['title' => $title, 'reference' => $series->getReference()]);
+		$template->setSubject($subject);
+		$template->addHeader();
+		$template->addHeading($subject);
+		$template->addBodyText($intro);
+		$template->addBodyListItem(implode(', ', array_map(static fn (BookableResource $r): string => $r->getName(), $resources)), $l->t('Resources'));
+		$template->addBodyListItem($this->when($snapshot, $timeZone, $l), $l->t('When'));
+		$description = $series->getDescription();
+		if ($description !== null) {
+			$template->addBodyListItem($description, $l->t('Description'));
+		}
+		if ($reason !== null) {
+			$template->addBodyListItem($reason, $l->t('Reason'));
+		}
+		$template->addBodyListItem($series->getReference(), $l->t('Reference'));
+		$template->addBodyButton($l->t('Open Interspace'), $this->urlGenerator->linkToRouteAbsolute(Application::APP_ID . '.page.index'));
+		$template->addFooter();
+
+		$message = $this->mailer->createMessage();
+		$message->setTo([$recipient->email => $recipient->name ?? $recipient->email]);
+		$message->useTemplate($template);
+		if ($ics !== null) {
+			$message->attach($this->mailer->createAttachment($ics, self::ICS_FILENAME, IcsBuilder::CONTENT_TYPE));
+		}
+		$failed = $this->mailer->send($message);
+		if ($failed !== []) {
+			$this->logger->warning('Interspace notification was not accepted for some recipients', ['app' => Application::APP_ID, 'type' => $type->key(), 'failed' => $failed]);
+		}
+	}
+
+	/**
+	 * @return array{string, string} subject and introduction
+	 */
+	private function texts(MailType $type, IL10N $l, SeriesSnapshot $snapshot, string $title, string $actorUid): array {
+		$actor = $this->displayName($actorUid);
+		$owner = $this->displayName($snapshot->series->getOwnerUid());
+		$pending = $snapshot->series->getReservationStatus() === ReservationStatus::Pending;
+		return match ($type) {
+			MailType::Created => $pending
+				? [$l->t('Reservation requested: %s', [$title]), $l->t('Your reservation is waiting for approval by an administrator.')]
+				: [$l->t('Reservation confirmed: %s', [$title]), $l->t('Your reservation has been booked.')],
+			MailType::Invitation => [$l->t('Invitation: %s', [$title]), $l->t('%s invited you to a reservation.', [$owner])],
+			MailType::ApprovalRequest => [$l->t('Approval needed: %s', [$title]), $l->t('%s requested a reservation that needs your approval.', [$owner])],
+			MailType::Updated => [$l->t('Reservation changed: %s', [$title]), $l->t('%s changed a reservation.', [$actor])],
+			MailType::Deleted => [$l->t('Reservation cancelled: %s', [$title]), $l->t('%s cancelled a reservation.', [$actor])],
+			MailType::Approved => [$l->t('Reservation approved: %s', [$title]), $l->t('%s approved the reservation.', [$actor])],
+			MailType::Rejected => [$l->t('Reservation rejected: %s', [$title]), $l->t('%s rejected the reservation.', [$actor])],
+		};
+	}
+
+	private function when(SeriesSnapshot $snapshot, DateTimeZone $timeZone, IL10N $l): string {
+		$first = $snapshot->reservations[0];
+		$start = $first->getStartsAt();
+		$end = $first->getEndsAt();
+		$sameDay = $this->dateTimeFormatter->formatDate($start, self::DATE_FORMAT, $timeZone, $l) === $this->dateTimeFormatter->formatDate($end - 1, self::DATE_FORMAT, $timeZone, $l)
+			&& $end - $start < self::SECONDS_PER_DAY;
+		$when = $this->dateTimeFormatter->formatDateTime($start, self::DATE_FORMAT, self::TIME_FORMAT, $timeZone, $l) . ' – '
+			. ($sameDay
+				? $this->dateTimeFormatter->formatTime($end, self::TIME_FORMAT, $timeZone, $l)
+				: $this->dateTimeFormatter->formatDateTime($end, self::DATE_FORMAT, self::TIME_FORMAT, $timeZone, $l));
+		$more = count($snapshot->reservations) - 1;
+		if ($more > 0) {
+			$when .= ' ' . $l->n('(and %n more occurrence)', '(and %n more occurrences)', $more);
+		}
+		return $when;
+	}
+
+	/**
+	 * @param list<BookableResource> $resources
+	 */
+	private function icsFor(MailType $type, SeriesSnapshot $snapshot, array $resources): ?string {
+		$method = match ($type) {
+			MailType::Created, MailType::Invitation, MailType::Updated, MailType::Approved => IcsBuilder::METHOD_PUBLISH,
+			MailType::Deleted => IcsBuilder::METHOD_CANCEL,
+			MailType::ApprovalRequest, MailType::Rejected => null,
+		};
+		if ($method === null) {
+			return null;
+		}
+		$names = [];
+		foreach ($resources as $resource) {
+			$names[$resource->getId()] = $resource->getName();
+		}
+		return $this->ics->build([$snapshot], $names, $method);
+	}
+
+	/**
+	 * @param list<BookableResource> $resources
+	 */
+	private function timeZone(array $resources): DateTimeZone {
+		$resource = $resources[0] ?? null;
+		return new DateTimeZone($resource === null ? Schedule::DEFAULT_TIMEZONE : $this->schedules->find($resource->getScheduleId())->timeZoneName());
+	}
+
+	/**
+	 * @return list<MailRecipient>
+	 */
+	private function owner(SeriesSnapshot $snapshot): array {
+		return $this->userRecipients([$snapshot->series->getOwnerUid()]);
+	}
+
+	/**
+	 * Participants, invitees and guests.
+	 *
+	 * @return list<MailRecipient>
+	 */
+	private function people(SeriesSnapshot $snapshot): array {
+		$userIds = [];
+		$guests = [];
+		foreach ($snapshot->participants as $participant) {
+			$userId = $participant->getUserId();
+			$email = $participant->getEmail();
+			if ($participant->getParticipantRole() === ParticipantRole::Guest && $email !== null) {
+				$guests[] = new MailRecipient($email, $participant->getDisplayName());
+			} elseif ($userId !== null) {
+				$userIds[] = $userId;
+			}
+		}
+		return [...$this->userRecipients($userIds), ...$guests];
+	}
+
+	/**
+	 * @return list<MailRecipient>
+	 */
+	private function involved(SeriesSnapshot $snapshot): array {
+		return $this->unique([...$this->owner($snapshot), ...$this->people($snapshot)]);
+	}
+
+	/**
+	 * @return list<MailRecipient>
+	 */
+	private function admins(SeriesSnapshot $snapshot): array {
+		$recipients = [];
+		foreach ($this->resources->findByIds($snapshot->resourceIds) as $resource) {
+			if (!$resource->getRequiresApproval()) {
+				continue;
+			}
+			foreach ($this->permissions->adminUsersOf($resource) as $admin) {
+				$recipient = $this->userRecipient($admin);
+				if ($recipient !== null) {
+					$recipients[] = $recipient;
+				}
+			}
+		}
+		return $this->unique($recipients);
+	}
+
+	/**
+	 * @param list<string> $userIds
+	 * @return list<MailRecipient>
+	 */
+	private function userRecipients(array $userIds): array {
+		$recipients = [];
+		foreach ($userIds as $userId) {
+			$user = $this->userManager->get($userId);
+			$recipient = $user === null ? null : $this->userRecipient($user);
+			if ($recipient !== null) {
+				$recipients[] = $recipient;
+			}
+		}
+		return $recipients;
+	}
+
+	private function userRecipient(IUser $user): ?MailRecipient {
+		$email = $user->getEMailAddress();
+		return $email === null || $email === '' ? null : new MailRecipient($email, $user->getDisplayName(), $user);
+	}
+
+	/**
+	 * @param list<MailRecipient> $recipients
+	 * @return list<MailRecipient>
+	 */
+	private function without(string $userId, array $recipients): array {
+		return array_values(array_filter($recipients, static fn (MailRecipient $r): bool => $r->user?->getUID() !== $userId));
+	}
+
+	/**
+	 * @param list<MailRecipient> $recipients
+	 * @return list<MailRecipient>
+	 */
+	private function unique(array $recipients): array {
+		$unique = [];
+		foreach ($recipients as $recipient) {
+			$unique[strtolower($recipient->email)] ??= $recipient;
+		}
+		return array_values($unique);
+	}
+
+	private function displayName(string $userId): string {
+		return $this->userManager->getDisplayName($userId) ?? $userId;
+	}
+}
