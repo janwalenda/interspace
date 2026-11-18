@@ -60,6 +60,7 @@ No new logic is merged without tests.
 | Frontend | `src/**/*.spec.ts` | Vitest with jsdom |
 
 - One test class per production class; one rule class → one test class.
+- Declare `#[CoversClass]` for the classes under test and `#[UsesClass]` for every other production class a test executes; CI fails on undeclared code when collecting coverage.
 - Use data providers for edge cases (time zones, DST, month ends, leap years).
 - Tests must be deterministic: inject clocks (`OCP\AppFramework\Utility\ITimeFactory` / `Psr\Clock\ClockInterface`), never call `time()` in production code.
 
@@ -69,6 +70,7 @@ No new logic is merged without tests.
 |---|---|
 | All PHP checks | `composer qa` (or `scripts/composer-docker.sh qa` without local PHP) |
 | Fix PHP style | `composer cs:fix` |
+| Unit tests with coverage (strict coverage metadata, as in CI) | build `dev/php-tools.Dockerfile` once, then `COMPOSER_IMAGE=interspace-php-tools scripts/composer-docker.sh test:unit -- --coverage-text` |
 | PHP integration tests | see [docs/development.md](docs/development.md) |
 | Frontend lint / types / tests | `npm run lint`, `npm run typecheck`, `npm run test` |
 | Build frontend | `npm run build` (or `npm run watch`) |
