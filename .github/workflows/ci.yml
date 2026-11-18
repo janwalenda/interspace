@@ -125,6 +125,7 @@ jobs:
             args="$args --database-host=127.0.0.1 --database-name=nextcloud --database-user=nextcloud --database-pass=nextcloud"
           fi
           php occ maintenance:install --verbose $args
+          php occ config:system:set mail_smtpmode --value=null
           php occ app:enable --force ${{ env.APP_NAME }}
 
       - name: Run integration tests

@@ -9,7 +9,13 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\AppInfo;
 
+use OCA\Interspace\Event\ReservationApprovedEvent;
+use OCA\Interspace\Event\ReservationCreatedEvent;
+use OCA\Interspace\Event\ReservationDeletedEvent;
+use OCA\Interspace\Event\ReservationRejectedEvent;
+use OCA\Interspace\Event\ReservationUpdatedEvent;
 use OCA\Interspace\Listener\GroupDeletedListener;
+use OCA\Interspace\Listener\ReservationMailListener;
 use OCA\Interspace\Listener\UserDeletedListener;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
@@ -37,6 +43,15 @@ final class Application extends App implements IBootstrap {
 	public function register(IRegistrationContext $context): void {
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 		$context->registerEventListener(GroupDeletedEvent::class, GroupDeletedListener::class);
+		foreach ([
+			ReservationCreatedEvent::class,
+			ReservationUpdatedEvent::class,
+			ReservationDeletedEvent::class,
+			ReservationApprovedEvent::class,
+			ReservationRejectedEvent::class,
+		] as $event) {
+			$context->registerEventListener($event, ReservationMailListener::class);
+		}
 	}
 
 	#[\Override]

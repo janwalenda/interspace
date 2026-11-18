@@ -38,6 +38,7 @@ final class PermissionService {
 	use TTransactional;
 
 	public const CODE_UNKNOWN_GROUP = 'unknown_group';
+	public const NEXTCLOUD_ADMIN_GROUP = 'admin';
 
 	/**
 	 * @psalm-api instantiated by the Nextcloud DI container
@@ -63,6 +64,35 @@ final class PermissionService {
 	public function isResourceAdmin(IUser $user, BookableResource $resource): bool {
 		return $this->isScheduleAdmin($user, $resource->getScheduleId())
 			|| $this->hasAssignment($user, static fn (AdminAssignment $a): bool => $a->getAdminScope() === AdminScope::Resource && $a->getScopeId() === $resource->getId());
+	}
+
+	/**
+	 * Users who administer the resource through resource, schedule or app administrator groups.
+	 * Falls back to Nextcloud administrators when no administrator groups are assigned.
+	 *
+	 * @return list<IUser> unique users
+	 */
+	public function adminUsersOf(BookableResource $resource): array {
+		$groupIds = [];
+		foreach ([
+			[AdminScope::Resource, $resource->getId()],
+			[AdminScope::Schedule, $resource->getScheduleId()],
+			[AdminScope::App, null],
+		] as [$scope, $scopeId]) {
+			foreach ($this->admins->findByScope($scope, $scopeId) as $assignment) {
+				$groupIds[] = $assignment->getGroupId();
+			}
+		}
+		if ($groupIds === []) {
+			$groupIds = [self::NEXTCLOUD_ADMIN_GROUP];
+		}
+		$users = [];
+		foreach (array_unique($groupIds) as $groupId) {
+			foreach ($this->groupManager->get($groupId)?->getUsers() ?? [] as $user) {
+				$users[$user->getUID()] = $user;
+			}
+		}
+		return array_values($users);
 	}
 
 	/**
