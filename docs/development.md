@@ -64,6 +64,18 @@ docker compose exec --user www-data -w /var/www/html/custom_apps/interspace app 
 
 Outside Docker, set `NEXTCLOUD_ROOT` to the Nextcloud installation and run `composer test:integration`.
 
+## End-to-end tests
+
+Playwright drives a real Chromium against a running Nextcloud with Interspace enabled and some data
+(at least one schedule with a resource and a reservation):
+
+```sh
+npx playwright install chromium   # once
+NEXTCLOUD_URL=https://app.nextcloud.orb.local NEXTCLOUD_USER=admin NEXTCLOUD_PASSWORD=… npm run test:e2e
+```
+
+Without `NEXTCLOUD_PASSWORD` the tests are skipped. Screenshots land in `test-results/`.
+
 ## Frontend development
 
 `npm run watch` rebuilds `js/` on change; reload the browser to pick up the new bundle.

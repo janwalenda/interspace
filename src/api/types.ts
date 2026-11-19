@@ -1,0 +1,127 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+// Mirrors lib/ResponseDefinitions.php. Times are ISO 8601 strings with offset.
+
+export type ResourceStatus = 'available' | 'unavailable' | 'hidden'
+export type AccessLevel = 'view' | 'book'
+export type ReservationStatus = 'approved' | 'pending' | 'rejected' | 'cancelled'
+export type ChangeScope = 'this' | 'future' | 'all'
+
+export interface Me {
+	userId: string
+	isAppAdmin: boolean
+}
+
+export interface Slot {
+	weekday: number | null
+	startMinute: number
+	endMinute: number
+	bookable: boolean
+	label: string | null
+}
+
+export interface Schedule {
+	id: number
+	name: string
+	description: string | null
+	timezone: string
+	weekStart: number
+	daysVisible: number
+}
+
+export interface ScheduleDetails extends Schedule {
+	slots: Slot[]
+}
+
+export interface GeneratedSlot {
+	start: string
+	end: string
+	bookable: boolean
+	label: string | null
+}
+
+export interface Resource {
+	id: number
+	scheduleId: number
+	typeId: number | null
+	groupId: number | null
+	name: string
+	description: string | null
+	location: string | null
+	status: ResourceStatus
+	statusReason: string | null
+	minDuration: number | null
+	maxDuration: number | null
+	minNotice: number | null
+	maxNotice: number | null
+	bufferTime: number | null
+	maxParticipants: number | null
+	allowMultiDay: boolean
+	requiresApproval: boolean
+	color: string | null
+	sortOrder: number | null
+	access: AccessLevel | null
+	isAdmin: boolean
+}
+
+export interface Occupancy {
+	id: number
+	seriesId: number
+	resourceIds: number[]
+	start: string
+	end: string
+	status: ReservationStatus
+	isRecurring: boolean
+	reference: string | null
+	title: string | null
+	owner: string | null
+	isOwner: boolean
+	canEdit: boolean
+}
+
+export interface Guest {
+	email: string
+	name: string | null
+}
+
+export interface Reservation {
+	id: number
+	seriesId: number
+	reference: string
+	title: string
+	description: string | null
+	start: string
+	end: string
+	status: ReservationStatus
+	resourceIds: number[]
+	recurrence: Record<string, unknown> | null
+	occurrences: number
+	owner: string
+	participants: string[]
+	invitees: string[]
+	guests: Guest[]
+	canEdit: boolean
+}
+
+export interface ValidationError {
+	field: string
+	code: string
+	message: string
+}
+
+export interface RuleViolation {
+	code: string
+	message: string
+	resourceId: number | null
+	start: string | null
+	parameters: Record<string, number | string>
+}
+
+export interface ApiErrorBody {
+	message: string
+	errors?: ValidationError[]
+	violations?: RuleViolation[]
+}

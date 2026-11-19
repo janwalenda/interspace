@@ -1,0 +1,87 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { GeneratedSlot, Occupancy, Resource, Schedule } from '../../api/types.ts'
+
+export const schedule: Schedule = {
+	id: 1,
+	name: 'Main building',
+	description: null,
+	timezone: 'Europe/Berlin',
+	weekStart: 1,
+	daysVisible: 1,
+}
+
+/**
+ * A resource with sensible defaults.
+ *
+ * @param overrides fields to change
+ */
+export function resource(overrides: Partial<Resource> = {}): Resource {
+	return {
+		id: 10,
+		scheduleId: 1,
+		typeId: null,
+		groupId: null,
+		name: 'Room A',
+		description: null,
+		location: null,
+		status: 'available',
+		statusReason: null,
+		minDuration: null,
+		maxDuration: null,
+		minNotice: null,
+		maxNotice: null,
+		bufferTime: null,
+		maxParticipants: null,
+		allowMultiDay: false,
+		requiresApproval: false,
+		color: null,
+		sortOrder: null,
+		access: 'book',
+		isAdmin: false,
+		...overrides,
+	}
+}
+
+/**
+ * Hourly slots of one day in Berlin winter time (UTC+1).
+ *
+ * @param date local date (YYYY-MM-DD)
+ * @param hours start hours of the slots
+ * @param unbookableHours hours whose slot is not bookable
+ */
+export function hourlySlots(date: string, hours: number[], unbookableHours: number[] = []): GeneratedSlot[] {
+	const pad = (hour: number): string => String(hour).padStart(2, '0')
+	return hours.map((hour) => ({
+		start: `${date}T${pad(hour)}:00:00+01:00`,
+		end: `${date}T${pad(hour + 1)}:00:00+01:00`,
+		bookable: !unbookableHours.includes(hour),
+		label: null,
+	}))
+}
+
+/**
+ * An occupancy entry with sensible defaults.
+ *
+ * @param overrides fields to change
+ */
+export function occupancy(overrides: Partial<Occupancy> = {}): Occupancy {
+	return {
+		id: 100,
+		seriesId: 50,
+		resourceIds: [10],
+		start: '2027-01-11T09:00:00+00:00',
+		end: '2027-01-11T11:00:00+00:00',
+		status: 'approved',
+		isRecurring: false,
+		reference: 'REF',
+		title: 'Board meeting',
+		owner: 'alice',
+		isOwner: true,
+		canEdit: true,
+		...overrides,
+	}
+}
