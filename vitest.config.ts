@@ -7,7 +7,13 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
 	plugins: [vue()],
+	define: {
+		// Provided by @nextcloud/vite-config in builds; @nextcloud/vue reads them.
+		appName: JSON.stringify('interspace'),
+		appVersion: JSON.stringify('test'),
+	},
 	test: {
+		setupFiles: ['src/tests/setup.ts'],
 		environment: 'jsdom',
 		include: ['src/**/*.spec.ts'],
 		restoreMocks: true,

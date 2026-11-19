@@ -3,8 +3,14 @@
 		"target": "ES2022",
 		"module": "ESNext",
 		"moduleResolution": "Bundler",
-		"lib": ["ES2022", "DOM", "DOM.Iterable"],
-		"types": ["vite/client"],
+		"lib": [
+			"ES2022",
+			"DOM",
+			"DOM.Iterable"
+		],
+		"types": [
+			"vite/client"
+		],
 		"strict": true,
 		"noUncheckedIndexedAccess": true,
 		"noImplicitOverride": true,
@@ -18,7 +24,15 @@
 		"skipLibCheck": true,
 		"resolveJsonModule": true,
 		"jsx": "preserve",
-		"noEmit": true
+		"noEmit": true,
+		"allowImportingTsExtensions": true
 	},
-	"include": ["src/**/*.ts", "src/**/*.vue", "*.config.ts"]
+	"include": [
+		"src/**/*.ts",
+		"src/**/*.vue",
+		"*.config.ts"
+	],
+	"exclude": [
+		"playwright.config.ts"
+	]
 }
