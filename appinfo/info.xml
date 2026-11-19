@@ -16,7 +16,7 @@
 * Permissions based on Nextcloud users and groups
 * Email notifications through the Nextcloud mailer
 ]]></description>
-	<version>0.1.8</version>
+	<version>0.1.9</version>
 	<licence>agpl</licence>
 	<author>Interspace contributors</author>
 	<namespace>Interspace</namespace>

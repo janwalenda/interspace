@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\Service;
 
+use OCA\Interspace\Calendar\RoomDirectory;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Db\Permission;
@@ -54,6 +55,7 @@ final class ResourceService {
 		private readonly PermissionService $access,
 		private readonly IUserManager $userManager,
 		private readonly IGroupManager $groupManager,
+		private readonly RoomDirectory $rooms,
 		private readonly ITimeFactory $time,
 		private readonly IDBConnection $db,
 	) {
@@ -86,7 +88,9 @@ final class ResourceService {
 		$this->validateReferences($input);
 		$resource = new BookableResource();
 		$resource->setCreatedAt($this->time->getTime());
-		return $this->resources->insert($this->apply($resource, $input));
+		$resource = $this->resources->insert($this->apply($resource, $input));
+		$this->rooms->refresh();
+		return $resource;
 	}
 
 	/**
@@ -96,7 +100,9 @@ final class ResourceService {
 	public function update(int $id, ResourceInput $input): BookableResource {
 		$resource = $this->find($id);
 		$this->validateReferences($input);
-		return $this->resources->update($this->apply($resource, $input));
+		$resource = $this->resources->update($this->apply($resource, $input));
+		$this->rooms->refresh();
+		return $resource;
 	}
 
 	/**
@@ -115,6 +121,7 @@ final class ResourceService {
 			$this->access->setAdminGroups(AdminScope::Resource, $resource->getId(), []);
 			$this->resources->delete($resource);
 		}, $this->db);
+		$this->rooms->refresh();
 	}
 
 	/**
@@ -147,7 +154,7 @@ final class ResourceService {
 		}
 		$input->throwIfInvalid();
 
-		return $this->atomic(function () use ($resourceId, $entries): array {
+		$saved = $this->atomic(function () use ($resourceId, $entries): array {
 			$this->permissions->deleteByResource($resourceId);
 			$saved = [];
 			foreach ($entries as $entry) {
@@ -160,6 +167,9 @@ final class ResourceService {
 			}
 			return $saved;
 		}, $this->db);
+		// Permissions decide which groups see the room in Nextcloud's directory.
+		$this->rooms->refresh();
+		return $saved;
 	}
 
 	/**

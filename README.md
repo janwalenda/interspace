@@ -8,6 +8,7 @@ Interspace uses Nextcloud's own building blocks:
 - **Database** through the Nextcloud app framework (migrations, QBMapper)
 - **Users and groups** from Nextcloud for authentication and permissions
 - **Mail** through Nextcloud's mailer (system SMTP)
+- **Calendar**: your reservations in the Calendar app, resources as rooms with free/busy (see [docs/calendar-integration.md](docs/calendar-integration.md))
 
 ## Status
 
