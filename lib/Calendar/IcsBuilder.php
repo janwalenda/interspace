@@ -15,7 +15,6 @@ use OCA\Interspace\Db\Reservation;
 use OCA\Interspace\Domain\Enum\ReservationStatus;
 use OCA\Interspace\Service\SeriesSnapshot;
 use OCP\AppFramework\Utility\ITimeFactory;
-use Sabre\VObject\Component\VCalendar;
 
 /**
  * Builds iCalendar (RFC 5545) data for reservations.
@@ -45,7 +44,29 @@ final class IcsBuilder {
 	 * @param string|null $calendarName name shown by subscribing clients
 	 */
 	public function build(array $series, array $resourceNames, string $method = self::METHOD_PUBLISH, ?string $calendarName = null): string {
-		$calendar = new VCalendar(['PRODID' => self::PRODUCT_ID, 'METHOD' => $method]);
+		return $this->calendar($series, $resourceNames, $method, $calendarName)->serialize();
+	}
+
+	/**
+	 * The VEVENTs of the occurrences, for Nextcloud's calendar integration.
+	 *
+	 * @param list<SeriesSnapshot> $series
+	 * @param array<int, string> $resourceNames
+	 * @return list<AppCalendarEvent>
+	 */
+	public function events(array $series, array $resourceNames): array {
+		return array_values(array_filter(
+			$this->calendar($series, $resourceNames, self::METHOD_PUBLISH, null)->select('VEVENT'),
+			static fn (mixed $node): bool => $node instanceof AppCalendarEvent,
+		));
+	}
+
+	/**
+	 * @param list<SeriesSnapshot> $series
+	 * @param array<int, string> $resourceNames
+	 */
+	private function calendar(array $series, array $resourceNames, string $method, ?string $calendarName): InterspaceVCalendar {
+		$calendar = new InterspaceVCalendar(['PRODID' => self::PRODUCT_ID, 'METHOD' => $method]);
 		if ($calendarName !== null) {
 			$calendar->add('X-WR-CALNAME', $calendarName);
 		}
@@ -55,7 +76,7 @@ final class IcsBuilder {
 				$calendar->add('VEVENT', $this->event($snapshot, $reservation, $resourceNames, $method, $stamp));
 			}
 		}
-		return $calendar->serialize();
+		return $calendar;
 	}
 
 	/**

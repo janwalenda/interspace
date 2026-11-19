@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\Tests\Integration\Service;
 
+use OCA\Interspace\Calendar\CalendarData;
 use OCA\Interspace\Controller\CalendarController;
 use OCA\Interspace\Controller\CalendarTokenController;
 use OCA\Interspace\Db\BookableResource;
@@ -39,6 +40,7 @@ use OCP\Server;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 #[CoversClass(CalendarFeedService::class)]
+#[CoversClass(CalendarData::class)]
 #[CoversClass(CalendarController::class)]
 #[CoversClass(CalendarTokenController::class)]
 final class CalendarFeedServiceTest extends DatabaseTestCase {
@@ -113,7 +115,7 @@ final class CalendarFeedServiceTest extends DatabaseTestCase {
 		$feed = $this->feeds->feed($this->token(self::$alice, CalendarTokenScope::Resource, $this->room->getId())->getToken());
 
 		self::assertStringContainsString('SUMMARY:Own meeting', $feed);
-		self::assertStringContainsString('SUMMARY:' . CalendarFeedService::ANONYMOUS_TITLE, $feed);
+		self::assertStringContainsString('SUMMARY:' . CalendarData::ANONYMOUS_TITLE, $feed);
 		self::assertStringNotContainsString('Confidential', $feed);
 		self::assertStringNotContainsString('Cancelled', $feed);
 		self::assertSame(2, substr_count($feed, 'BEGIN:VEVENT'));

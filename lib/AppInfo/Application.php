@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\AppInfo;
 
+use OCA\Interspace\Calendar\CalendarProvider;
+use OCA\Interspace\Calendar\RoomBackend;
 use OCA\Interspace\Event\ReservationApprovedEvent;
 use OCA\Interspace\Event\ReservationCreatedEvent;
 use OCA\Interspace\Event\ReservationDeletedEvent;
@@ -41,6 +43,8 @@ final class Application extends App implements IBootstrap {
 
 	#[\Override]
 	public function register(IRegistrationContext $context): void {
+		$context->registerCalendarRoomBackend(RoomBackend::class);
+		$context->registerCalendarProvider(CalendarProvider::class);
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 		$context->registerEventListener(GroupDeletedEvent::class, GroupDeletedListener::class);
 		foreach ([

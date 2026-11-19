@@ -33,6 +33,8 @@
 			<errorLevel type="suppress">
 				<!-- Untyped framework property, assigned by Entity::fromRow() or QBMapper::insert(). -->
 				<referencedProperty name="OCP\AppFramework\Db\Entity::$id"/>
+				<!-- Sabre sets the parent node when a component is added to a document. -->
+				<referencedProperty name="Sabre\VObject\Node::$parent"/>
 			</errorLevel>
 		</PropertyNotSetInConstructor>
 		<PossiblyUnusedProperty>

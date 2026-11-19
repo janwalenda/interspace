@@ -9,18 +9,12 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\Service;
 
+use OCA\Interspace\Calendar\CalendarData;
 use OCA\Interspace\Calendar\IcsBuilder;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Db\CalendarToken;
 use OCA\Interspace\Db\CalendarTokenMapper;
-use OCA\Interspace\Db\Participant;
-use OCA\Interspace\Db\ParticipantMapper;
-use OCA\Interspace\Db\Reservation;
-use OCA\Interspace\Db\ReservationMapper;
-use OCA\Interspace\Db\ReservationSeries;
-use OCA\Interspace\Db\ReservationSeriesMapper;
 use OCA\Interspace\Domain\Enum\CalendarTokenScope;
-use OCA\Interspace\Domain\Enum\ReservationStatus;
 use OCA\Interspace\Exception\ForbiddenException;
 use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\ValidationException;
@@ -34,25 +28,19 @@ use OCP\Security\ISecureRandom;
 /**
  * iCalendar export of single reservations and token-protected subscription feeds.
  *
- * Feeds cover the last 30 days and the next 365 days. A user feed contains the reservations a
- * user owns or takes part in; a resource feed contains the occupancy of one resource, with titles
- * only where the token owner may see them.
+ * A user feed contains the reservations a user owns or takes part in; a resource feed contains the
+ * occupancy of one resource, with titles only where the token owner may see them (see CalendarData).
  */
 final class CalendarFeedService {
 	public const TOKEN_LENGTH = 32;
-	public const PAST_DAYS = 30;
-	public const FUTURE_DAYS = 365;
-	public const ANONYMOUS_TITLE = 'Reserved';
-	private const SECONDS_PER_DAY = 86_400;
+	public const USER_CALENDAR_NAME = 'Interspace';
 
 	/**
 	 * @psalm-api instantiated by the Nextcloud DI container
 	 */
 	public function __construct(
 		private readonly CalendarTokenMapper $tokens,
-		private readonly ReservationSeriesMapper $series,
-		private readonly ParticipantMapper $participants,
-		private readonly ReservationMapper $reservations,
+		private readonly CalendarData $data,
 		private readonly BookableResourceMapper $resources,
 		private readonly ReservationService $reservationService,
 		private readonly PermissionService $permissions,
@@ -73,7 +61,7 @@ final class CalendarFeedService {
 		if (!$this->reservationService->canSeeDetails($user, $snapshot)) {
 			throw NotFoundException::entity('Reservation', $reservationId);
 		}
-		return $this->ics->build([$snapshot], $this->resourceNames($snapshot->resourceIds));
+		return $this->ics->build([$snapshot], $this->data->resourceNames([$snapshot]));
 	}
 
 	/**
@@ -133,13 +121,11 @@ final class CalendarFeedService {
 		if ($owner === null) {
 			throw new NotFoundException('Unknown calendar feed');
 		}
-		$now = $this->time->getTime();
-		$from = $now - self::PAST_DAYS * self::SECONDS_PER_DAY;
-		$to = $now + self::FUTURE_DAYS * self::SECONDS_PER_DAY;
+		[$from, $to] = $this->data->window();
 
 		if ($token->getCalendarTokenScope() === CalendarTokenScope::User) {
-			$snapshots = $this->userSeries($owner, $from, $to);
-			return $this->ics->build($snapshots, $this->resourceNames($this->allResourceIds($snapshots)), calendarName: 'Interspace');
+			$snapshots = $this->data->forUser($owner, $from, $to);
+			return $this->ics->build($snapshots, $this->data->resourceNames($snapshots), calendarName: self::USER_CALENDAR_NAME);
 		}
 
 		$resourceId = $token->getScopeId() ?? 0;
@@ -147,95 +133,7 @@ final class CalendarFeedService {
 		if ($resource === null || !$this->permissions->canView($owner, $resource)) {
 			throw new NotFoundException('Unknown calendar feed');
 		}
-		$snapshots = $this->resourceSeries($owner, $resourceId, $from, $to);
-		return $this->ics->build($snapshots, $this->resourceNames([$resourceId]), calendarName: $resource->getName());
-	}
-
-	/**
-	 * Series the user owns or takes part in, limited to occurrences in the window.
-	 *
-	 * @return list<SeriesSnapshot>
-	 */
-	private function userSeries(IUser $user, int $from, int $to): array {
-		$seriesIds = array_map(static fn (ReservationSeries $s): int => $s->getId(), $this->series->findByOwner($user->getUID()));
-		foreach ($this->participants->findByUser($user->getUID()) as $participant) {
-			$seriesIds[] = $participant->getSeriesId();
-		}
-		$snapshots = [];
-		foreach (array_unique($seriesIds) as $seriesId) {
-			$snapshot = $this->reservationService->snapshot($seriesId);
-			if (in_array($snapshot->series->getReservationStatus(), ReservationStatus::visible(), true)) {
-				$snapshots[] = $this->withinWindow($snapshot, $from, $to);
-			}
-		}
-		return array_values(array_filter($snapshots, static fn (SeriesSnapshot $s): bool => $s->reservations !== []));
-	}
-
-	/**
-	 * Occupancy of a resource; series the owner may not see in detail are anonymized.
-	 *
-	 * @return list<SeriesSnapshot>
-	 */
-	private function resourceSeries(IUser $owner, int $resourceId, int $from, int $to): array {
-		$seriesIds = [];
-		foreach ($this->reservations->findBookings([$resourceId], $from, $to, ReservationStatus::visible()) as $booking) {
-			$seriesIds[$booking->seriesId] = true;
-		}
-		$snapshots = [];
-		foreach (array_keys($seriesIds) as $seriesId) {
-			$snapshot = $this->withinWindow($this->reservationService->snapshot($seriesId), $from, $to);
-			$snapshots[] = $this->reservationService->canSeeDetails($owner, $snapshot) ? $snapshot : $this->anonymized($snapshot);
-		}
-		return $snapshots;
-	}
-
-	private function withinWindow(SeriesSnapshot $snapshot, int $from, int $to): SeriesSnapshot {
-		$reservations = array_values(array_filter(
-			$snapshot->reservations,
-			static fn (Reservation $r): bool => $r->getEndsAt() > $from && $r->getStartsAt() < $to,
-		));
-		return new SeriesSnapshot($snapshot->series, $reservations, $snapshot->resourceIds, $snapshot->participants);
-	}
-
-	/**
-	 * A copy without title, description and people; the stored series is not changed.
-	 */
-	private function anonymized(SeriesSnapshot $snapshot): SeriesSnapshot {
-		$original = $snapshot->series;
-		$copy = new ReservationSeries();
-		$copy->setId($original->getId());
-		$copy->setReference($original->getReference());
-		$copy->setOwnerUid('');
-		$copy->setTitle(self::ANONYMOUS_TITLE);
-		$copy->setDescription(null);
-		$copy->setReservationStatus($original->getReservationStatus());
-		$copy->setUpdatedAt($original->getUpdatedAt());
-		/** @var list<Participant> $nobody */
-		$nobody = [];
-		return new SeriesSnapshot($copy, $snapshot->reservations, $snapshot->resourceIds, $nobody);
-	}
-
-	/**
-	 * @param list<SeriesSnapshot> $snapshots
-	 * @return list<int>
-	 */
-	private function allResourceIds(array $snapshots): array {
-		$ids = [];
-		foreach ($snapshots as $snapshot) {
-			array_push($ids, ...$snapshot->resourceIds);
-		}
-		return array_values(array_unique($ids));
-	}
-
-	/**
-	 * @param list<int> $resourceIds
-	 * @return array<int, string>
-	 */
-	private function resourceNames(array $resourceIds): array {
-		$names = [];
-		foreach ($this->resources->findByIds($resourceIds) as $resource) {
-			$names[$resource->getId()] = $resource->getName();
-		}
-		return $names;
+		$snapshots = $this->data->forResource($owner, $resourceId, $from, $to);
+		return $this->ics->build($snapshots, $this->data->resourceNames($snapshots), calendarName: $resource->getName());
 	}
 }
