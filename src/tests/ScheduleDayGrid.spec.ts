@@ -65,6 +65,19 @@ describe('ScheduleDayGrid', () => {
 		expect(wrapper.get('.day-grid__free').attributes('aria-label')).toContain('Book Room A')
 	})
 
+	it('shows blackouts with their title', () => {
+		const grid = buildDayGrids(hourlySlots('2027-01-11', [8, 9]), [resource()], [], BEFORE, [
+			{ blackoutId: 5, title: 'Maintenance', resourceIds: [10], start: '2027-01-11T07:00:00+00:00', end: '2027-01-11T09:00:00+00:00' },
+		])[0]
+		const wrapper = mount(ScheduleDayGrid, { props: { grid: grid!, timeZone: 'Europe/Berlin' } })
+
+		const blackout = wrapper.get('.day-grid__blackout')
+		expect(blackout.text()).toBe('Maintenance')
+		expect(blackout.attributes('aria-label')).toContain('Room A')
+		expect(blackout.attributes('aria-label')).toContain('not available (Maintenance)')
+		expect(wrapper.get('.day-grid__cell--blackout').attributes('colspan')).toBe('2')
+	})
+
 	it('explains days without slots', () => {
 		const wrapper = mount(ScheduleDayGrid, { props: { grid: { date: '2027-01-16', columns: [], rows: [] }, timeZone: 'Europe/Berlin' } })
 

@@ -112,7 +112,7 @@ export function formOf(reservation: Reservation, timeZone: string): ReservationF
  * @param recurrence the rule as returned by the API
  * @param start wall-clock start of the occurrence
  */
-function repeatOf(recurrence: Record<string, unknown> | null, start: string): RepeatForm {
+export function repeatOf(recurrence: Record<string, unknown> | null, start: string): RepeatForm {
 	const repeat = defaultRepeat(start)
 	const type = recurrence?.type
 	if (typeof type !== 'string' || !isRepeatType(type) || type === 'none') {
@@ -146,7 +146,7 @@ function isRepeatType(value: string): value is RepeatType {
  *
  * @param repeat the repetition part of the form
  */
-function recurrenceOf(repeat: RepeatForm): RecurrenceInput | null {
+export function recurrenceOf(repeat: RepeatForm): RecurrenceInput | null {
 	if (repeat.type === 'none') {
 		return null
 	}

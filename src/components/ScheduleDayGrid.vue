@@ -6,7 +6,7 @@
 import type { Occupancy, Resource } from '../api/types.ts'
 import type { DayGrid, GridCell } from '../schedule/grid.ts'
 
-import { mdiClockOutline } from '@mdi/js'
+import { mdiCancel, mdiClockOutline } from '@mdi/js'
 import { t } from '@nextcloud/l10n'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { formatDay, formatTime } from '../utils/dates.ts'
@@ -45,6 +45,8 @@ function cellLabel(resource: Resource, cell: GridCell): string {
 				+ (cell.reservation.status === 'pending' ? ` (${t('interspace', 'pending approval')})` : '')
 				: t('interspace', '{resource}, {range}: reserved', { resource: resource.name, range })
 					+ (cell.reservation?.status === 'pending' ? ` (${t('interspace', 'pending approval')})` : '')
+		case 'blackout':
+			return t('interspace', '{resource}, {range}: not available ({title})', { resource: resource.name, range, title: cell.blackout?.title ?? '' })
 		case 'free':
 			return t('interspace', 'Book {resource}, {range}', { resource: resource.name, range })
 		case 'closed':
@@ -119,6 +121,15 @@ function cellLabel(resource: Resource, cell: GridCell): string {
 								class="day-grid__free"
 								:aria-label="cellLabel(row.resource, cell)"
 								@click="emit('book', row.resource, cell.start, cell.end)" />
+							<span
+								v-else-if="cell.kind === 'blackout'"
+								class="day-grid__blackout"
+								:title="cellLabel(row.resource, cell)"
+								:aria-label="cellLabel(row.resource, cell)"
+								role="img">
+								<NcIconSvgWrapper :path="mdiCancel" :size="16" class="day-grid__booking-icon" />
+								<span class="day-grid__booking-title">{{ cell.blackout?.title }}</span>
+							</span>
 							<span
 								v-else
 								class="day-grid__inactive"
@@ -209,6 +220,21 @@ function cellLabel(resource: Resource, cell: GridCell): string {
 	padding: 2px;
 	border-block-start: 1px solid var(--color-border);
 	border-inline-start: 1px solid var(--color-border);
+}
+
+.day-grid__cell--blackout {
+	background: repeating-linear-gradient(135deg, var(--color-error-hover, var(--color-background-darker)), var(--color-error-hover, var(--color-background-darker)) 6px, var(--color-main-background) 6px, var(--color-main-background) 12px);
+}
+
+.day-grid__blackout {
+	display: flex;
+	align-items: center;
+	gap: var(--default-grid-baseline);
+	height: 100%;
+	padding-inline: calc(var(--default-grid-baseline) * 2);
+	overflow: hidden;
+	color: var(--color-main-text);
+	font-weight: bold;
 }
 
 .day-grid__cell--closed,

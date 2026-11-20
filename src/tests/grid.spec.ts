@@ -28,6 +28,28 @@ describe('buildDayGrids', () => {
 		expect(cells[2]?.end).toBe('2027-01-11T12:00:00+01:00')
 	})
 
+	it('marks blackouts, merges their slots and lets kept reservations show through', () => {
+		const maintenance = { blackoutId: 5, title: 'Maintenance', resourceIds: [10], start: '2027-01-11T07:00:00+00:00', end: '2027-01-11T10:00:00+00:00' }
+		const kept = occupancy({ start: '2027-01-11T09:00:00+00:00', end: '2027-01-11T10:00:00+00:00' })
+
+		const grids = buildDayGrids(hourlySlots('2027-01-11', [8, 9, 10, 11]), [resource(), resource({ id: 11 })], [kept], BEFORE, [maintenance])
+
+		const cells = grids[0]?.rows[0]?.cells ?? []
+		expect(cells.map((cell) => [cell.kind, cell.span])).toEqual([['blackout', 2], ['booked', 1], ['free', 1]])
+		expect(cells[0]?.blackout?.title).toBe('Maintenance')
+		expect(cells[0]?.end).toBe('2027-01-11T10:00:00+01:00')
+		expect(grids[0]?.rows[1]?.cells.map((cell) => cell.kind)).toEqual(['free', 'free', 'free', 'free'])
+	})
+
+	it('keeps neighbouring blackout occurrences apart', () => {
+		const first = { blackoutId: 5, title: 'Cleaning', resourceIds: [10], start: '2027-01-11T07:00:00+00:00', end: '2027-01-11T08:00:00+00:00' }
+		const second = { ...first, start: '2027-01-11T08:00:00+00:00', end: '2027-01-11T09:00:00+00:00' }
+
+		const cells = buildDayGrids(hourlySlots('2027-01-11', [8, 9]), [resource()], [], BEFORE, [first, second])[0]?.rows[0]?.cells ?? []
+
+		expect(cells.map((cell) => [cell.kind, cell.span])).toEqual([['blackout', 1], ['blackout', 1]])
+	})
+
 	it('keeps neighbouring reservations apart', () => {
 		const first = occupancy({ id: 1, start: '2027-01-11T08:00:00+00:00', end: '2027-01-11T09:00:00+00:00' })
 		const second = occupancy({ id: 2, start: '2027-01-11T09:00:00+00:00', end: '2027-01-11T10:00:00+00:00' })

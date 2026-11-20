@@ -59,6 +59,7 @@ export function violationText(violation: RuleViolation, resources: Resource[], t
 	const problem = ((): string => {
 		switch (violation.code) {
 			case 'conflict': return t('interspace', '{resource} is already booked at this time', { resource })
+			case 'blackout': return t('interspace', '{resource} is not available: {reason}', { resource, reason: String(violation.parameters.title ?? '') })
 			case 'in_past': return t('interspace', 'The reservation starts in the past')
 			case 'multi_day_not_allowed': return t('interspace', '{resource} cannot be booked across several days', { resource })
 			case 'not_permitted': return t('interspace', 'You may not book {resource}', { resource })

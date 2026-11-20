@@ -10,11 +10,15 @@ declare(strict_types=1);
 namespace OCA\Interspace\Service;
 
 use DateTimeZone;
+use OCA\Interspace\Db\BlackoutMapper;
+use OCA\Interspace\Db\BlackoutTime;
+use OCA\Interspace\Db\BlackoutTimeMapper;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\ReservationMapper;
 use OCA\Interspace\Db\ResourceBooking;
 use OCA\Interspace\Domain\Recurrence\Occurrence;
 use OCA\Interspace\Domain\Schedule\SlotLayout;
+use OCA\Interspace\Domain\Validation\ExistingBlackout;
 use OCA\Interspace\Domain\Validation\ExistingBooking;
 use OCA\Interspace\Domain\Validation\ReservationRequest;
 use OCA\Interspace\Domain\Validation\ReservationValidator;
@@ -36,6 +40,8 @@ final class ReservationChecker {
 	 */
 	public function __construct(
 		private readonly ReservationMapper $reservations,
+		private readonly BlackoutTimeMapper $blackoutTimes,
+		private readonly BlackoutMapper $blackouts,
 		private readonly PermissionService $permissions,
 		private readonly SettingsService $settings,
 		private readonly ITimeFactory $time,
@@ -87,7 +93,33 @@ final class ReservationChecker {
 			bookableResourceIds: $bookable,
 			existingBookings: $this->existingBookings($resources, $occurrences, $replacedReservationIds),
 			participantCount: $participantCount,
+			blackouts: $this->blackoutsAround($resources, $occurrences),
 		));
+	}
+
+	/**
+	 * Blackout occurrences of the resources between the first and the last occurrence.
+	 *
+	 * @param non-empty-list<BookableResource> $resources
+	 * @param non-empty-list<Occurrence> $occurrences
+	 * @return list<ExistingBlackout>
+	 */
+	private function blackoutsAround(array $resources, array $occurrences): array {
+		$times = $this->blackoutTimes->findOverlapping(
+			array_map(static fn (BookableResource $r): int => $r->getId(), $resources),
+			min(array_map(static fn (Occurrence $o): int => $o->start->getTimestamp(), $occurrences)),
+			max(array_map(static fn (Occurrence $o): int => $o->end->getTimestamp(), $occurrences)),
+		);
+		$titles = [];
+		foreach ($this->blackouts->findByIds(array_values(array_unique(array_map(static fn (BlackoutTime $t): int => $t->getBlackoutId(), $times)))) as $blackout) {
+			$titles[$blackout->getId()] = $blackout->getTitle();
+		}
+		return array_map(static fn (BlackoutTime $t): ExistingBlackout => new ExistingBlackout(
+			$t->getResourceId(),
+			$t->getStartsAt(),
+			$t->getEndsAt(),
+			$titles[$t->getBlackoutId()] ?? '',
+		), $times);
 	}
 
 	/**

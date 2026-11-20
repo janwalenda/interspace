@@ -22,7 +22,7 @@ final class ReservationValidator {
 	}
 
 	/**
-	 * The rules of the MVP in the order their violations are reported.
+	 * All rules in the order their violations are reported.
 	 */
 	public static function withDefaultRules(): self {
 		return new self([
@@ -34,6 +34,7 @@ final class ReservationValidator {
 			new Rule\MultiDayRule(),
 			new Rule\ParticipantLimitRule(),
 			new Rule\SlotAlignmentRule(),
+			new Rule\BlackoutRule(),
 			new Rule\ConflictRule(),
 		]);
 	}

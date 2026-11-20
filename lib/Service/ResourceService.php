@@ -56,6 +56,7 @@ final class ResourceService {
 		private readonly IUserManager $userManager,
 		private readonly IGroupManager $groupManager,
 		private readonly RoomDirectory $rooms,
+		private readonly BlackoutService $blackouts,
 		private readonly ITimeFactory $time,
 		private readonly IDBConnection $db,
 	) {
@@ -119,6 +120,7 @@ final class ResourceService {
 		$this->atomic(function () use ($resource): void {
 			$this->permissions->deleteByResource($resource->getId());
 			$this->access->setAdminGroups(AdminScope::Resource, $resource->getId(), []);
+			$this->blackouts->forgetResource($resource->getId());
 			$this->resources->delete($resource);
 		}, $this->db);
 		$this->rooms->refresh();

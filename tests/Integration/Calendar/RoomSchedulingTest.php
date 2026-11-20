@@ -226,6 +226,7 @@ final class RoomSchedulingTest extends DatabaseTestCase {
 		self::assertSame('Room must be booked for at least 30 minutes.', $texts->text($l, new DeclineReason('duration_too_short', ['minutes' => 30]), 'Room'));
 		self::assertSame('Room can be booked for at most 90 minutes.', $texts->text($l, new DeclineReason('duration_too_long', ['minutes' => 90]), 'Room'));
 		self::assertSame('Room must be booked at least 60 minutes in advance.', $texts->text($l, new DeclineReason('notice_too_short', ['minutes' => 60]), 'Room'));
+		self::assertSame('Room is not available: Painting', $texts->text($l, new DeclineReason('blackout', ['title' => 'Painting']), 'Room'));
 		self::assertSame('Room can be booked at most 5 minutes in advance.', $texts->text($l, new DeclineReason('notice_too_long', ['minutes' => 5]), 'Room'));
 	}
 

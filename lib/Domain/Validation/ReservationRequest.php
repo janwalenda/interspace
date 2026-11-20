@@ -22,6 +22,7 @@ final readonly class ReservationRequest {
 	 * @param list<int> $bookableResourceIds resources the user may book
 	 * @param list<ExistingBooking> $existingBookings blocking bookings near the occurrences, excluding the series itself
 	 * @param int $participantCount participants, invitees and guests besides the owner
+	 * @param list<ExistingBlackout> $blackouts blackout occurrences of the resources near the occurrences
 	 */
 	public function __construct(
 		public array $occurrences,
@@ -30,6 +31,7 @@ final readonly class ReservationRequest {
 		public array $bookableResourceIds,
 		public array $existingBookings,
 		public int $participantCount = 0,
+		public array $blackouts = [],
 	) {
 	}
 }

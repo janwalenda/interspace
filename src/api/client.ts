@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { AdminGroups, AdminScope, ApiErrorBody, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion } from './types.ts'
+import type { AdminGroups, AdminScope, ApiErrorBody, Blackout, BlackoutConflict, BlackoutConflictMode, BlackoutInput, BlackoutPeriod, BlackoutResult, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion } from './types.ts'
 
 import axios, { isAxiosError } from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
@@ -112,6 +112,12 @@ export const api = {
 	deleteResourceGroup: (id: number) => request<void>('delete', `/resource-groups/${id}`),
 	adminGroups: (scope: AdminScope, scopeId: number | null = null) => request<AdminGroups>('get', `/admins/${scope}`, { params: scopeId === null ? {} : { scopeId } }),
 	setAdminGroups: (scope: AdminScope, scopeId: number | null, groups: string[]) => request<AdminGroups>('put', `/admins/${scope}`, { data: scopeId === null ? { groups } : { groups, scopeId } }),
+	blackouts: () => request<Blackout[]>('get', '/blackouts'),
+	blackoutPeriods: (resourceIds: number[], start: string, end: string) => request<BlackoutPeriod[]>('get', '/blackouts/periods', { params: { resourceIds, start, end } }),
+	blackoutConflicts: (input: BlackoutInput) => request<BlackoutConflict[]>('post', '/blackouts/conflicts', { data: input }),
+	createBlackout: (input: BlackoutInput, conflicts: BlackoutConflictMode) => request<BlackoutResult>('post', '/blackouts', { data: { ...input, conflicts } }),
+	updateBlackout: (id: number, input: BlackoutInput, conflicts: BlackoutConflictMode) => request<BlackoutResult>('put', `/blackouts/${id}`, { data: { ...input, conflicts } }),
+	deleteBlackout: (id: number) => request<void>('delete', `/blackouts/${id}`),
 	settings: () => request<Settings>('get', '/settings'),
 	updateSettings: (settings: Settings) => request<Settings>('put', '/settings', { data: settings }),
 }

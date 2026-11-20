@@ -11,6 +11,7 @@ import { hourlySlots, occupancy, resource, schedule } from './fixtures/data.ts'
 const api = vi.hoisted(() => ({
 	slots: vi.fn(),
 	occupancy: vi.fn(),
+	blackoutPeriods: vi.fn(),
 }))
 vi.mock('../api/client.ts', () => ({ api }))
 vi.mock('@nextcloud/dialogs', () => ({ showError: vi.fn() }))
@@ -20,6 +21,7 @@ describe('ScheduleView', () => {
 		vi.useFakeTimers({ now: new Date('2027-01-11T06:00:00Z'), toFake: ['Date'] })
 		api.slots.mockResolvedValue(hourlySlots('2027-01-11', [10, 11]))
 		api.occupancy.mockResolvedValue([occupancy()])
+		api.blackoutPeriods.mockResolvedValue([])
 	})
 
 	it('loads the slots of today and their occupancy', async () => {
@@ -28,6 +30,7 @@ describe('ScheduleView', () => {
 
 		expect(api.slots).toHaveBeenCalledWith(1, '2027-01-11', 1)
 		expect(api.occupancy).toHaveBeenCalledWith([10], '2027-01-11T10:00:00+01:00', '2027-01-11T12:00:00+01:00')
+		expect(api.blackoutPeriods).toHaveBeenCalledWith([10], '2027-01-11T10:00:00+01:00', '2027-01-11T12:00:00+01:00')
 		expect(wrapper.text()).toContain('Board meeting')
 	})
 

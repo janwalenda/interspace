@@ -15,6 +15,7 @@ use OCA\Interspace\Domain\Enum\ResourceStatus;
 use OCA\Interspace\Domain\Recurrence\Occurrence;
 use OCA\Interspace\Domain\Schedule\SlotDefinition;
 use OCA\Interspace\Domain\Schedule\SlotLayout;
+use OCA\Interspace\Domain\Validation\ExistingBlackout;
 use OCA\Interspace\Domain\Validation\ExistingBooking;
 use OCA\Interspace\Domain\Validation\ReservationRequest;
 use OCA\Interspace\Domain\Validation\ResourceConstraints;
@@ -34,6 +35,8 @@ final class RequestBuilder {
 	private array $rules = [];
 	/** @var list<ExistingBooking> */
 	private array $bookings = [];
+	/** @var list<ExistingBlackout> */
+	private array $blackouts = [];
 	private ?SlotLayout $layout = null;
 	private ResourceStatus $status = ResourceStatus::Available;
 	private bool $permitted = true;
@@ -76,6 +79,11 @@ final class RequestBuilder {
 		return $this;
 	}
 
+	public function blackout(string $start, string $end, string $title = 'Maintenance', int $resourceId = self::RESOURCE_ID): self {
+		$this->blackouts[] = new ExistingBlackout($resourceId, self::time($start)->getTimestamp(), self::time($end)->getTimestamp(), $title);
+		return $this;
+	}
+
 	public function layout(SlotLayout $layout): self {
 		$this->layout = $layout;
 		return $this;
@@ -106,6 +114,7 @@ final class RequestBuilder {
 			bookableResourceIds: $this->permitted ? [self::RESOURCE_ID] : [],
 			existingBookings: $this->bookings,
 			participantCount: $this->participants,
+			blackouts: $this->blackouts,
 		);
 	}
 

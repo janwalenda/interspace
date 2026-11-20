@@ -26,4 +26,6 @@ final class Table {
 	public const PARTICIPANTS = 'interspace_participants';
 	public const CALENDAR_TOKENS = 'interspace_cal_tokens';
 	public const CALENDAR_LINKS = 'interspace_cal_links';
+	public const BLACKOUTS = 'interspace_blackouts';
+	public const BLACKOUT_TIMES = 'interspace_blackout_times';
 }

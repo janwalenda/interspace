@@ -129,6 +129,41 @@ namespace OCA\Interspace;
  *     displayNames: array<string, string>,
  * }
  *
+ * @psalm-type InterspaceBlackout = array{
+ *     id: int,
+ *     title: string,
+ *     scheduleId: int,
+ *     resourceIds: list<int>,
+ *     start: string,
+ *     end: string,
+ *     recurrence: array<string, mixed>|null,
+ *     occurrences: int,
+ * }
+ *
+ * @psalm-type InterspaceBlackoutPeriod = array{
+ *     blackoutId: int,
+ *     title: string,
+ *     resourceIds: list<int>,
+ *     start: string,
+ *     end: string,
+ * }
+ *
+ * @psalm-type InterspaceBlackoutConflict = array{
+ *     reservationId: int,
+ *     seriesId: int,
+ *     title: string,
+ *     owner: string,
+ *     start: string,
+ *     end: string,
+ *     resourceIds: list<int>,
+ * }
+ *
+ * @psalm-type InterspaceBlackoutResult = array{
+ *     blackout: InterspaceBlackout,
+ *     cancelled: list<InterspaceBlackoutConflict>,
+ *     kept: list<InterspaceBlackoutConflict>,
+ * }
+ *
  * @psalm-type InterspaceSettings = array{
  *     pendingBlocksSlots: bool,
  * }
