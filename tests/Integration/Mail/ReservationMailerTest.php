@@ -14,6 +14,7 @@ use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Domain\Enum\AdminScope;
 use OCA\Interspace\Domain\Enum\MailType;
+use OCA\Interspace\Mail\DeclineTexts;
 use OCA\Interspace\Mail\ReservationMailer;
 use OCA\Interspace\Service\Input\ReservationInput;
 use OCA\Interspace\Service\Input\ScheduleInput;
@@ -89,6 +90,7 @@ final class ReservationMailerTest extends DatabaseTestCase {
 			Server::get(PermissionService::class),
 			Server::get(NotificationPreferences::class),
 			Server::get(IcsBuilder::class),
+			Server::get(DeclineTexts::class),
 			$logger,
 		);
 	}

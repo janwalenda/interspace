@@ -23,5 +23,28 @@ Details:
   ones to the groups with access (Nextcloud administrators only if just single users have access).
 - Rooms are synced into Nextcloud's room directory right after changes and by Nextcloud's hourly job.
 
-Not yet supported: booking an Interspace room directly from a Calendar app event; the invitation is
-stored by Nextcloud but bypasses Interspace rules (tracked in #51).
+## Booking rooms from the Calendar app
+
+Adding an Interspace room to an event in the Calendar app (or any CalDAV client) books it through
+Interspace, with the same rules, permissions and approval as the booking dialog:
+
+| What happens in the calendar | What Interspace does | The room answers |
+|---|---|---|
+| Room invited to an event | Creates a reservation owned by the organizer | *Accepted*, or *Tentative* if an administrator has to approve |
+| Event moved or changed | Changes the reservation (all occurrences) | Accepted or Tentative again |
+| Change breaks a rule (conflict, slots, notice, permission …) | Releases the room | *Declined*, and the organizer gets a mail with the reasons |
+| Room removed or event deleted | Cancels the reservation | – |
+| Approved, rejected or cancelled in Interspace | – | Answer updated in the organizer's calendar |
+
+Details:
+
+- The organizer is the Nextcloud user with the event's ORGANIZER address, so organizers need an
+  email address in their Nextcloud profile.
+- Recurring events become one series; RRULE, RDATE and EXDATE are supported as long as every
+  occurrence starts at the same local time and lasts equally long. Endless series, all-day events and
+  single occurrences that were moved are declined with a reason.
+- Times are read in the time zone of the room's schedule and must fit its time slots.
+- Each event and room has its own reservation series. Edit such reservations in the calendar:
+  changes made in Interspace (other than approval and cancellation) are not written back.
+- Interspace takes over Nextcloud's delivery to these rooms, so nothing is stored in the room's own
+  CalDAV calendar and Nextcloud's automatic free/busy answer does not apply.

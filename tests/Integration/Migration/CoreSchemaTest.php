@@ -54,6 +54,7 @@ final class CoreSchemaTest extends TestCase {
 			Table::SERIES_RESOURCES,
 			Table::PARTICIPANTS,
 			Table::CALENDAR_TOKENS,
+			Table::CALENDAR_LINKS,
 		] as $table) {
 			yield $table => [$table];
 		}

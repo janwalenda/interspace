@@ -12,6 +12,7 @@ namespace OCA\Interspace\Mail;
 use DateTimeZone;
 use OCA\Interspace\AppInfo\Application;
 use OCA\Interspace\Calendar\IcsBuilder;
+use OCA\Interspace\Calendar\Scheduling\DeclineReason;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Db\Schedule;
@@ -40,6 +41,7 @@ use Throwable;
  *   administrators an approval request if the reservation is pending
  * - updated, deleted, approved: everybody involved except the person who made the change
  * - rejected: the owner, with the reason
+ * - calendar declined: the organizer of a Calendar app event whose room invitation was declined
  *
  * Users can opt out per mail type. Failures are logged and never interrupt the booking.
  */
@@ -64,6 +66,7 @@ final class ReservationMailer {
 		private readonly PermissionService $permissions,
 		private readonly NotificationPreferences $preferences,
 		private readonly IcsBuilder $ics,
+		private readonly DeclineTexts $declineTexts,
 		private readonly LoggerInterface $logger,
 	) {
 	}
@@ -93,6 +96,44 @@ final class ReservationMailer {
 
 	public function rejected(SeriesSnapshot $snapshot, string $actorUid, ?string $reason): void {
 		$this->send(MailType::Rejected, $snapshot, $actorUid, $this->without($actorUid, $this->owner($snapshot)), $reason);
+	}
+
+	/**
+	 * Tell the organizer of a Calendar app event why the room declined the invitation.
+	 *
+	 * @param list<DeclineReason> $reasons
+	 */
+	public function calendarDeclined(IUser $organizer, string $title, string $resourceName, array $reasons): void {
+		$recipient = $this->userRecipient($organizer);
+		if ($recipient === null) {
+			return;
+		}
+		$l = $this->l10nFactory->get(Application::APP_ID, $this->l10nFactory->getUserLanguage($organizer));
+		try {
+			$subject = $l->t('Room declined: %s', [$title]);
+			$template = $this->mailer->createEMailTemplate(self::TEMPLATE_PREFIX . 'calendar_declined', ['title' => $title]);
+			$template->setSubject($subject);
+			$template->addHeader();
+			$template->addHeading($subject);
+			$template->addBodyText($l->t('%s was not booked for your calendar event, so the room declined the invitation.', [$resourceName]));
+			foreach ($reasons as $reason) {
+				$date = $reason->occurrenceStart === null
+					? null
+					: $this->dateTimeFormatter->formatDateTime($reason->occurrenceStart->getTimestamp(), self::DATE_FORMAT, self::TIME_FORMAT, $reason->occurrenceStart->getTimezone(), $l);
+				// The date of the affected occurrence goes into the meta line; without one, no empty "()" in the text part.
+				$template->addBodyListItem($this->declineTexts->text($l, $reason, $resourceName), $date ?? '', '', '', $date ?? false);
+			}
+			$template->addBodyText($l->t('Change the event in your calendar or choose another room.'));
+			$template->addBodyButton($l->t('Open Interspace'), $this->urlGenerator->linkToRouteAbsolute(Application::APP_ID . '.page.index'));
+			$template->addFooter();
+
+			$message = $this->mailer->createMessage();
+			$message->setTo([$recipient->email => $recipient->name ?? $recipient->email]);
+			$message->useTemplate($template);
+			$this->mailer->send($message);
+		} catch (Throwable $e) {
+			$this->logger->error('Could not send Interspace notification', ['app' => Application::APP_ID, 'type' => 'calendar_declined', 'exception' => $e]);
+		}
 	}
 
 	/**

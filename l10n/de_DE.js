@@ -3,10 +3,16 @@ OC.L10N.register(
     {
         "%s approved the reservation.": "%s hat die Reservierung freigegeben.",
         "%s cancelled a reservation.": "%s hat eine Reservierung storniert.",
+        "%s cannot be booked across several days.": "%s kann nicht über mehrere Tage gebucht werden.",
+        "%s cannot be booked at the moment.": "%s kann im Moment nicht gebucht werden.",
+        "%s cannot be booked during this time.": "%s kann zu dieser Zeit nicht gebucht werden.",
+        "%s cannot be booked for this event.": "%s kann für diesen Termin nicht gebucht werden.",
         "%s changed a reservation.": "%s hat eine Reservierung geändert.",
         "%s invited you to a reservation.": "%s hat Sie zu einer Reservierung eingeladen.",
+        "%s is already booked at this time.": "%s ist zu dieser Zeit schon gebucht.",
         "%s rejected the reservation.": "%s hat die Reservierung abgelehnt.",
         "%s requested a reservation that needs your approval.": "%s hat eine Reservierung angefragt, die Ihre Freigabe braucht.",
+        "%s was not booked for your calendar event, so the room declined the invitation.": "%s wurde für Ihren Kalendertermin nicht gebucht, deshalb hat der Raum die Einladung abgelehnt.",
         "A group cannot be placed inside itself or one of its subgroups": "Eine Gruppe kann nicht in sich selbst oder einer ihrer Untergruppen liegen",
         "A schedule defines the time zone and the time slots in which its resources can be booked.": "Ein Zeitplan legt die Zeitzone und die Zeitfenster fest, in denen seine Ressourcen gebucht werden können.",
         "A time slot must end after it starts": "Ein Zeitfenster muss nach seinem Beginn enden",
@@ -24,8 +30,10 @@ OC.L10N.register(
         "Add type": "Typ hinzufügen",
         "After a number of times": "Nach einer Anzahl von Terminen",
         "All occurrences": "Alle Termine",
+        "All occurrences must start at the same time and last equally long.": "Alle Termine müssen zur selben Uhrzeit beginnen und gleich lang dauern.",
         "All reservations of this resource are deleted as well.": "Alle Reservierungen dieser Ressource werden ebenfalls gelöscht.",
         "All resources must belong to the same schedule": "Alle Ressourcen müssen zum selben Zeitplan gehören",
+        "All-day events cannot book rooms. Give the event a start and end time.": "Ganztägige Termine können keine Räume buchen. Geben Sie dem Termin eine Anfangs- und Endzeit.",
         "An administrator has not set up any schedules yet.": "Es wurden noch keine Zeitpläne eingerichtet.",
         "An administrator has to approve this booking before it is confirmed.": "Eine Administratorin oder ein Administrator muss diese Buchung freigeben, bevor sie bestätigt ist.",
         "Apply to": "Anwenden auf",
@@ -41,8 +49,10 @@ OC.L10N.register(
         "Booked by": "Gebucht von",
         "Booking rules": "Buchungsregeln",
         "Buffer between reservations (minutes)": "Puffer zwischen Reservierungen (Minuten)",
+        "Calendar booking": "Kalenderbuchung",
         "Cancel": "Abbrechen",
         "Cancel reservation": "Reservierung stornieren",
+        "Change the event in your calendar or choose another room.": "Ändern Sie den Termin in Ihrem Kalender oder wählen Sie einen anderen Raum.",
         "Check the repetition: it needs an end and an interval between 1 and 99": "Wiederholung prüfen: Sie braucht ein Ende und ein Intervall zwischen 1 und 99",
         "Choose a color like #0082c9": "Wählen Sie eine Farbe wie #0082c9",
         "Choose color": "Farbe wählen",
@@ -143,6 +153,7 @@ OC.L10N.register(
         "Reason (sent to the person who booked)": "Grund (wird der buchenden Person geschickt)",
         "Reason, shown to users": "Grund, für Nutzende sichtbar",
         "Recurring": "Wiederkehrend",
+        "Recurring events need an end date or a number of occurrences.": "Wiederkehrende Termine brauchen ein Enddatum oder eine Anzahl von Wiederholungen.",
         "Reference": "Referenz",
         "Reject": "Ablehnen",
         "Reject reservation": "Reservierung ablehnen",
@@ -172,6 +183,7 @@ OC.L10N.register(
         "Resource types": "Ressourcentypen",
         "Resources": "Ressourcen",
         "Resources that use it keep working without it.": "Ressourcen, die ihn verwenden, funktionieren ohne ihn weiter.",
+        "Room declined: %s": "Raum abgelehnt: %s",
         "Rooms, equipment and anything else that can be booked.": "Räume, Geräte und alles andere, was sich buchen lässt.",
         "Save": "Speichern",
         "Saved": "Gespeichert",
@@ -184,10 +196,15 @@ OC.L10N.register(
         "Start of slot {number}": "Beginn von Zeitfenster {number}",
         "Status": "Status",
         "The end must be after the start": "Das Ende muss nach dem Beginn liegen",
+        "The event could not be read.": "Der Termin konnte nicht gelesen werden.",
+        "The event has too many occurrences.": "Der Termin hat zu viele Wiederholungen.",
+        "The event must start and end at the time slots of %s.": "Der Termin muss an den Zeitfenstern von %s beginnen und enden.",
+        "The event starts in the past.": "Der Termin beginnt in der Vergangenheit.",
         "The maximum must not be smaller than the minimum": "Das Maximum darf nicht kleiner als das Minimum sein",
         "The reservation must start and end at the time slots of {resource}": "Die Reservierung muss an den Zeitfenstern von {resource} beginnen und enden",
         "The reservation starts in the past": "Die Reservierung beginnt in der Vergangenheit",
         "The resource": "Die Ressource",
+        "The room does not exist anymore.": "Den Raum gibt es nicht mehr.",
         "This and all following occurrences": "Dieser und alle folgenden Termine",
         "This booking is not possible": "Diese Buchung ist nicht möglich",
         "This entry does not exist anymore": "Dieser Eintrag existiert nicht mehr",
@@ -216,10 +233,31 @@ OC.L10N.register(
         "When": "Wann",
         "Yearly": "Jährlich",
         "You are not allowed to do this": "Dazu sind Sie nicht berechtigt",
+        "You may not book %s.": "Sie dürfen %s nicht buchen.",
         "You may not book {resource}": "Sie dürfen {resource} nicht buchen",
         "You take part anyway and do not need to add yourself": "Sie nehmen ohnehin teil und müssen sich nicht hinzufügen",
         "Your reservation has been booked.": "Ihre Reservierung wurde gebucht.",
         "Your reservation is waiting for approval by an administrator.": "Ihre Reservierung wartet auf die Freigabe durch die Verwaltung.",
+        "_%1$s allows at most %2$s participant._::_%1$s allows at most %2$s participants._": [
+            "%1$s erlaubt höchstens %2$s Teilnehmende.",
+            "%1$s erlaubt höchstens %2$s Teilnehmende."
+        ],
+        "_%1$s can be booked at most %2$s minute in advance._::_%1$s can be booked at most %2$s minutes in advance._": [
+            "%1$s kann höchstens %2$s Minute im Voraus gebucht werden.",
+            "%1$s kann höchstens %2$s Minuten im Voraus gebucht werden."
+        ],
+        "_%1$s can be booked for at most %2$s minute._::_%1$s can be booked for at most %2$s minutes._": [
+            "%1$s kann höchstens %2$s Minute lang gebucht werden.",
+            "%1$s kann höchstens %2$s Minuten lang gebucht werden."
+        ],
+        "_%1$s must be booked at least %2$s minute in advance._::_%1$s must be booked at least %2$s minutes in advance._": [
+            "%1$s muss mindestens %2$s Minute im Voraus gebucht werden.",
+            "%1$s muss mindestens %2$s Minuten im Voraus gebucht werden."
+        ],
+        "_%1$s must be booked for at least %2$s minute._::_%1$s must be booked for at least %2$s minutes._": [
+            "%1$s muss mindestens %2$s Minute lang gebucht werden.",
+            "%1$s muss mindestens %2$s Minuten lang gebucht werden."
+        ],
         "_(and %n more occurrence)_::_(and %n more occurrences)_": [
             "(und %n weiterer Termin)",
             "(und %n weitere Termine)"

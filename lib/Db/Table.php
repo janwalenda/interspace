@@ -25,4 +25,5 @@ final class Table {
 	public const SERIES_RESOURCES = 'interspace_series_resources';
 	public const PARTICIPANTS = 'interspace_participants';
 	public const CALENDAR_TOKENS = 'interspace_cal_tokens';
+	public const CALENDAR_LINKS = 'interspace_cal_links';
 }
