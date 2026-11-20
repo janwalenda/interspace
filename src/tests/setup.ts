@@ -7,3 +7,10 @@
 const skipActions = document.createElement('div')
 skipActions.id = 'skip-actions'
 document.body.appendChild(skipActions)
+
+// jsdom lacks ResizeObserver, which some Nextcloud components (e.g. NcTimezonePicker) use.
+globalThis.ResizeObserver ??= class {
+	observe(): void {}
+	unobserve(): void {}
+	disconnect(): void {}
+}

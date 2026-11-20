@@ -1,0 +1,57 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+import type { Locator } from '@playwright/test'
+
+import { expect, test } from '@playwright/test'
+import { openAdminSettings } from './login.ts'
+
+/**
+ * Wait until a dialog has faded in, so screenshots show it settled.
+ *
+ * @param dialog the dialog
+ */
+async function settled(dialog: Locator): Promise<void> {
+	await expect(dialog).toHaveCSS('opacity', '1')
+}
+
+test.beforeEach(async ({ page }) => {
+	await openAdminSettings(page)
+})
+
+test('shows the administration and opens the editors', async ({ page }) => {
+	for (const section of ['Schedules', 'Resources', 'Resource types', 'Resource groups']) {
+		await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible()
+	}
+	await page.screenshot({ path: 'test-results/admin-settings.png', fullPage: true })
+
+	await page.getByRole('button', { name: /^Edit / }).first().click()
+	const schedule = page.getByRole('dialog', { name: 'Edit schedule' })
+	await expect(schedule.locator('tbody tr').first()).toBeVisible()
+	await settled(schedule)
+	await page.screenshot({ path: 'test-results/admin-schedule-editor.png' })
+	await schedule.getByRole('button', { name: 'Cancel' }).click()
+	await expect(schedule).toBeHidden()
+
+	await page.getByRole('button', { name: /^Add resource to / }).first().click()
+	const resource = page.getByRole('dialog', { name: 'New resource' })
+	await expect(resource.getByText('Booking rules')).toBeVisible()
+	await settled(resource)
+	await page.screenshot({ path: 'test-results/admin-resource-editor.png' })
+	await resource.getByRole('button', { name: 'Cancel' }).click()
+	await expect(resource).toBeHidden()
+})
+
+test('creates and deletes a resource type', async ({ page }) => {
+	const name = `E2E type ${Date.now()}`
+	await page.getByRole('button', { name: 'Add type' }).click()
+	const dialog = page.getByRole('dialog', { name: 'New resource type' })
+	await dialog.getByLabel('Name').fill(name)
+	await dialog.getByRole('button', { name: 'Save' }).click()
+	await expect(page.getByText(name)).toBeVisible()
+
+	await page.getByRole('button', { name: `Delete ${name}` }).click()
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+	await expect(page.getByText(name)).toHaveCount(0)
+})

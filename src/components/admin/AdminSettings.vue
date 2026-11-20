@@ -1,0 +1,260 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 Interspace contributors
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<script setup lang="ts">
+import type { Resource, ScheduleDetails } from '../../api/types.ts'
+
+import { mdiCalendarClock, mdiDelete, mdiPencil, mdiPlus } from '@mdi/js'
+import { showConfirmation, showError, showSuccess } from '@nextcloud/dialogs'
+import { t } from '@nextcloud/l10n'
+import { onMounted, ref } from 'vue'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
+import CatalogList from './CatalogList.vue'
+import GroupPicker from './GroupPicker.vue'
+import ResourceEditor from './ResourceEditor.vue'
+import ScheduleEditor from './ScheduleEditor.vue'
+import { minutesToTime } from '../../admin/forms.ts'
+import { ApiError } from '../../api/client.ts'
+import { useAdminStore } from '../../stores/admin.ts'
+
+const admin = useAdminStore()
+const forbidden = ref(false)
+const scheduleEditor = ref<{ schedule?: ScheduleDetails } | null>(null)
+const resourceEditor = ref<{ resource?: Resource, scheduleId?: number } | null>(null)
+
+onMounted(async () => {
+	try {
+		await admin.load()
+	} catch (error) {
+		if (error instanceof ApiError && error.status === 403) {
+			forbidden.value = true
+		} else {
+			showError(t('interspace', 'Could not load the Interspace settings'))
+		}
+	}
+})
+
+/**
+ * Store a change right away and confirm it.
+ *
+ * @param change the change to send
+ */
+async function apply(change: () => Promise<unknown>): Promise<void> {
+	try {
+		await change()
+		showSuccess(t('interspace', 'Saved'))
+	} catch (error) {
+		showError(error instanceof ApiError ? error.message : t('interspace', 'Could not save'))
+	}
+}
+
+/**
+ * Daily opening hours of a schedule, e.g. 08:00–18:00.
+ *
+ * @param schedule the schedule
+ */
+function hours(schedule: ScheduleDetails): string {
+	if (schedule.slots.length === 0) {
+		return ''
+	}
+	const start = Math.min(...schedule.slots.map((slot) => slot.startMinute))
+	const end = Math.max(...schedule.slots.map((slot) => slot.endMinute))
+	return `${minutesToTime(start)}–${minutesToTime(end)}`
+}
+
+/**
+ * Ask before deleting, since reservations are deleted with it.
+ *
+ * @param name name of the thing to delete
+ * @param text consequences of deleting it
+ * @param remove the deletion
+ */
+async function confirmDelete(name: string, text: string, remove: () => Promise<void>): Promise<void> {
+	const confirmed = await showConfirmation({
+		name: t('interspace', 'Delete {name}?', { name }),
+		text,
+		labelConfirm: t('interspace', 'Delete'),
+		labelReject: t('interspace', 'Keep'),
+		severity: 'warning',
+	}).catch(() => false)
+	if (confirmed) {
+		await apply(remove)
+	}
+}
+</script>
+
+<template>
+	<div class="interspace-admin">
+		<NcLoadingIcon v-if="admin.loading" :size="44" />
+		<NcEmptyContent
+			v-else-if="forbidden"
+			:name="t('interspace', 'No access')"
+			:description="t('interspace', 'Only Interspace administrators can change these settings.')">
+			<template #icon>
+				<NcIconSvgWrapper :path="mdiCalendarClock" />
+			</template>
+		</NcEmptyContent>
+		<template v-else-if="admin.loaded">
+			<NcSettingsSection
+				:name="t('interspace', 'Interspace')"
+				:description="t('interspace', 'General rules for all schedules and resources.')">
+				<div class="interspace-admin__stack">
+					<NcCheckboxRadioSwitch
+						:modelValue="admin.settings.pendingBlocksSlots"
+						type="switch"
+						@update:modelValue="(value: boolean) => apply(() => admin.saveSettings({ pendingBlocksSlots: value }))">
+						{{ t('interspace', 'Reservations waiting for approval block their time') }}
+					</NcCheckboxRadioSwitch>
+					<GroupPicker
+						:modelValue="admin.appAdminGroups"
+						:label="t('interspace', 'Groups that administer Interspace (in addition to Nextcloud administrators)')"
+						@update:modelValue="(groups) => apply(() => admin.saveAdminGroups('app', null, groups))" />
+				</div>
+			</NcSettingsSection>
+
+			<NcSettingsSection
+				:name="t('interspace', 'Schedules')"
+				:description="t('interspace', 'A schedule defines the time zone and the time slots in which its resources can be booked.')">
+				<ul class="interspace-admin__list">
+					<li v-for="schedule in admin.sortedSchedules" :key="schedule.id" class="interspace-admin__item">
+						<span class="interspace-admin__name">
+							{{ schedule.name }}
+							<span class="interspace-admin__detail">
+								{{ t('interspace', '{timezone}, {hours}, {count} resources', { timezone: schedule.timezone, hours: hours(schedule), count: admin.resourcesOf(schedule.id).length }) }}
+							</span>
+						</span>
+						<NcButton variant="tertiary" :aria-label="t('interspace', 'Edit {name}', { name: schedule.name })" @click="scheduleEditor = { schedule }">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiPencil" />
+							</template>
+						</NcButton>
+						<NcButton
+							variant="tertiary"
+							:aria-label="t('interspace', 'Delete {name}', { name: schedule.name })"
+							@click="confirmDelete(schedule.name, t('interspace', 'Only schedules without resources can be deleted.'), () => admin.deleteSchedule(schedule.id))">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiDelete" />
+							</template>
+						</NcButton>
+					</li>
+				</ul>
+				<NcButton variant="secondary" @click="scheduleEditor = {}">
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiPlus" />
+					</template>
+					{{ t('interspace', 'Add schedule') }}
+				</NcButton>
+			</NcSettingsSection>
+
+			<NcSettingsSection
+				:name="t('interspace', 'Resources')"
+				:description="t('interspace', 'Rooms, equipment and anything else that can be booked.')">
+				<p v-if="admin.schedules.length === 0" class="interspace-admin__detail">
+					{{ t('interspace', 'Add a schedule first.') }}
+				</p>
+				<div v-for="schedule in admin.sortedSchedules" :key="schedule.id" class="interspace-admin__schedule">
+					<h3>{{ schedule.name }}</h3>
+					<ul class="interspace-admin__list">
+						<li v-for="resource in admin.resourcesOf(schedule.id)" :key="resource.id" class="interspace-admin__item">
+							<span class="interspace-admin__swatch" :style="{ backgroundColor: resource.color ?? 'var(--color-primary-element)' }" />
+							<span class="interspace-admin__name">
+								{{ resource.name }}
+								<span class="interspace-admin__detail">
+									<template v-if="resource.status === 'unavailable'">{{ t('interspace', 'unavailable') }}</template>
+									<template v-else-if="resource.status === 'hidden'">{{ t('interspace', 'hidden') }}</template>
+									<template v-if="resource.requiresApproval"> {{ t('interspace', 'needs approval') }}</template>
+								</span>
+							</span>
+							<NcButton variant="tertiary" :aria-label="t('interspace', 'Edit {name}', { name: resource.name })" @click="resourceEditor = { resource }">
+								<template #icon>
+									<NcIconSvgWrapper :path="mdiPencil" />
+								</template>
+							</NcButton>
+							<NcButton
+								variant="tertiary"
+								:aria-label="t('interspace', 'Delete {name}', { name: resource.name })"
+								@click="confirmDelete(resource.name, t('interspace', 'All reservations of this resource are deleted as well.'), () => admin.deleteResource(resource.id))">
+								<template #icon>
+									<NcIconSvgWrapper :path="mdiDelete" />
+								</template>
+							</NcButton>
+						</li>
+					</ul>
+					<NcButton variant="secondary" @click="resourceEditor = { scheduleId: schedule.id }">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiPlus" />
+						</template>
+						{{ t('interspace', 'Add resource to {schedule}', { schedule: schedule.name }) }}
+					</NcButton>
+				</div>
+			</NcSettingsSection>
+
+			<NcSettingsSection :name="t('interspace', 'Resource types')" :description="t('interspace', 'Types such as room or vehicle help users to find resources.')">
+				<CatalogList kind="type" />
+			</NcSettingsSection>
+
+			<NcSettingsSection :name="t('interspace', 'Resource groups')" :description="t('interspace', 'Groups such as buildings or floors, which can be nested.')">
+				<CatalogList kind="group" />
+			</NcSettingsSection>
+		</template>
+
+		<ScheduleEditor v-if="scheduleEditor" v-bind="scheduleEditor" @close="scheduleEditor = null" />
+		<ResourceEditor v-if="resourceEditor" v-bind="resourceEditor" @close="resourceEditor = null" />
+	</div>
+</template>
+
+<style scoped>
+.interspace-admin__stack {
+	display: flex;
+	flex-direction: column;
+	gap: calc(var(--default-grid-baseline) * 3);
+	max-width: calc(var(--default-grid-baseline) * 150);
+}
+
+.interspace-admin__list {
+	max-width: calc(var(--default-grid-baseline) * 150);
+	margin: 0 0 calc(var(--default-grid-baseline) * 2);
+	padding: 0;
+	list-style: none;
+}
+
+.interspace-admin__item {
+	display: flex;
+	align-items: center;
+	gap: calc(var(--default-grid-baseline) * 2);
+	border-block-end: 1px solid var(--color-border);
+}
+
+.interspace-admin__name {
+	flex: 1;
+	padding-block: var(--default-grid-baseline);
+}
+
+.interspace-admin__detail {
+	margin-inline-start: calc(var(--default-grid-baseline) * 2);
+	color: var(--color-text-maxcontrast);
+}
+
+.interspace-admin__swatch {
+	flex: 0 0 auto;
+	width: calc(var(--default-grid-baseline) * 3);
+	height: calc(var(--default-grid-baseline) * 3);
+	border-radius: 50%;
+}
+
+.interspace-admin__schedule {
+	margin-block-end: calc(var(--default-grid-baseline) * 4);
+}
+
+.interspace-admin__schedule h3 {
+	margin-block: 0 var(--default-grid-baseline);
+	font-size: 1em;
+	font-weight: bold;
+}
+</style>

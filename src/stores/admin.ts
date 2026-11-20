@@ -1,0 +1,208 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { AdminScope, Permission, Resource, ResourceGroup, ResourceInput, ResourceType, ScheduleDetails, ScheduleInput, Settings } from '../api/types.ts'
+
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+import { api } from '../api/client.ts'
+
+/**
+ * Everything the administration page manages. Changes go to the server first and are then
+ * applied to the local copy with the server's answer.
+ */
+export const useAdminStore = defineStore('admin', () => {
+	const schedules = ref<ScheduleDetails[]>([])
+	const resources = ref<Resource[]>([])
+	const types = ref<ResourceType[]>([])
+	const groups = ref<ResourceGroup[]>([])
+	const settings = ref<Settings>({ pendingBlocksSlots: true })
+	const appAdminGroups = ref<string[]>([])
+	const loading = ref(false)
+	const loaded = ref(false)
+
+	const byName = <T extends { name: string }>(items: T[]): T[] => [...items].sort((a, b) => a.name.localeCompare(b.name))
+	const sortedSchedules = computed(() => byName(schedules.value))
+
+	/**
+	 * Load all administration data.
+	 */
+	async function load(): Promise<void> {
+		loading.value = true
+		try {
+			const [scheduleList, resourceList, typeList, groupList, currentSettings, admins] = await Promise.all([
+				api.schedules(),
+				api.resources(),
+				api.resourceTypes(),
+				api.resourceGroups(),
+				api.settings(),
+				api.adminGroups('app'),
+			])
+			schedules.value = await Promise.all(scheduleList.map((schedule) => api.schedule(schedule.id)))
+			resources.value = resourceList
+			types.value = typeList
+			groups.value = groupList
+			settings.value = currentSettings
+			appAdminGroups.value = admins.groups
+			loaded.value = true
+		} finally {
+			loading.value = false
+		}
+	}
+
+	/**
+	 * @param scheduleId ID of the schedule
+	 */
+	function resourcesOf(scheduleId: number): Resource[] {
+		return resources.value.filter((resource) => resource.scheduleId === scheduleId)
+	}
+
+	/**
+	 * Replace an item in a list by ID, or append it.
+	 *
+	 * @param list the list to change
+	 * @param item the new version of the item
+	 */
+	function upsert<T extends { id: number }>(list: T[], item: T): T[] {
+		return list.some((existing) => existing.id === item.id)
+			? list.map((existing) => (existing.id === item.id ? item : existing))
+			: [...list, item]
+	}
+
+	/**
+	 * Create a schedule, or update it when an ID is given.
+	 *
+	 * @param id ID of the schedule to update, null to create one
+	 * @param input the schedule
+	 */
+	async function saveSchedule(id: number | null, input: ScheduleInput): Promise<ScheduleDetails> {
+		const saved = id === null ? await api.createSchedule(input) : await api.updateSchedule(id, input)
+		schedules.value = upsert(schedules.value, saved)
+		return saved
+	}
+
+	/**
+	 * @param id ID of the schedule
+	 */
+	async function deleteSchedule(id: number): Promise<void> {
+		await api.deleteSchedule(id)
+		schedules.value = schedules.value.filter((schedule) => schedule.id !== id)
+	}
+
+	/**
+	 * Create a resource, or update it when an ID is given.
+	 *
+	 * @param id ID of the resource to update, null to create one
+	 * @param input the resource
+	 */
+	async function saveResource(id: number | null, input: ResourceInput): Promise<Resource> {
+		const saved = id === null ? await api.createResource(input) : await api.updateResource(id, input)
+		resources.value = upsert(resources.value, saved)
+		return saved
+	}
+
+	/**
+	 * @param id ID of the resource
+	 */
+	async function deleteResource(id: number): Promise<void> {
+		await api.deleteResource(id)
+		resources.value = resources.value.filter((resource) => resource.id !== id)
+	}
+
+	/**
+	 * @param resourceId ID of the resource
+	 * @param permissions who may view or book the resource; empty means everybody may book
+	 */
+	function savePermissions(resourceId: number, permissions: Permission[]): Promise<Permission[]> {
+		return api.setPermissions(resourceId, permissions)
+	}
+
+	/**
+	 * Create a resource type, or update it when an ID is given.
+	 *
+	 * @param id ID of the type to update, null to create one
+	 * @param name name of the type
+	 * @param description optional description
+	 */
+	async function saveType(id: number | null, name: string, description: string | null): Promise<void> {
+		const saved = id === null ? await api.createResourceType(name, description) : await api.updateResourceType(id, name, description)
+		types.value = upsert(types.value, saved)
+	}
+
+	/**
+	 * @param id ID of the resource type
+	 */
+	async function deleteType(id: number): Promise<void> {
+		await api.deleteResourceType(id)
+		types.value = types.value.filter((type) => type.id !== id)
+	}
+
+	/**
+	 * Create a resource group, or update it when an ID is given.
+	 *
+	 * @param id ID of the group to update, null to create one
+	 * @param name name of the group
+	 * @param parentId optional parent group
+	 */
+	async function saveGroup(id: number | null, name: string, parentId: number | null): Promise<void> {
+		const saved = id === null ? await api.createResourceGroup(name, parentId) : await api.updateResourceGroup(id, name, parentId)
+		groups.value = upsert(groups.value, saved)
+	}
+
+	/**
+	 * @param id ID of the resource group
+	 */
+	async function deleteGroup(id: number): Promise<void> {
+		await api.deleteResourceGroup(id)
+		groups.value = groups.value.filter((group) => group.id !== id)
+	}
+
+	/**
+	 * @param changed the new global settings
+	 */
+	async function saveSettings(changed: Settings): Promise<void> {
+		settings.value = await api.updateSettings(changed)
+	}
+
+	/**
+	 * Replace the administrator groups of a scope.
+	 *
+	 * @param scope app, schedule or resource
+	 * @param scopeId schedule or resource ID, null for the app
+	 * @param groupIds Nextcloud group IDs
+	 */
+	async function saveAdminGroups(scope: AdminScope, scopeId: number | null, groupIds: string[]): Promise<string[]> {
+		const saved = await api.setAdminGroups(scope, scopeId, groupIds)
+		if (scope === 'app') {
+			appAdminGroups.value = saved.groups
+		}
+		return saved.groups
+	}
+
+	return {
+		schedules,
+		sortedSchedules,
+		resources,
+		types,
+		groups,
+		settings,
+		appAdminGroups,
+		loading,
+		loaded,
+		load,
+		resourcesOf,
+		saveSchedule,
+		deleteSchedule,
+		saveResource,
+		deleteResource,
+		savePermissions,
+		saveType,
+		deleteType,
+		saveGroup,
+		deleteGroup,
+		saveSettings,
+		saveAdminGroups,
+	}
+})

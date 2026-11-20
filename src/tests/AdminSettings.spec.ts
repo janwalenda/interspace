@@ -1,0 +1,165 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import type { VueWrapper } from '@vue/test-utils'
+import type { ScheduleDetails } from '../api/types.ts'
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import AdminSettings from '../components/admin/AdminSettings.vue'
+import GroupPicker from '../components/admin/GroupPicker.vue'
+import ResourceEditor from '../components/admin/ResourceEditor.vue'
+import ScheduleEditor from '../components/admin/ScheduleEditor.vue'
+import { generateSlots } from '../admin/forms.ts'
+import { useAdminStore } from '../stores/admin.ts'
+import { resource, schedule } from './fixtures/data.ts'
+
+const api = vi.hoisted(() => ({
+	schedules: vi.fn(),
+	schedule: vi.fn(),
+	resources: vi.fn(),
+	resourceTypes: vi.fn(),
+	resourceGroups: vi.fn(),
+	settings: vi.fn(),
+	adminGroups: vi.fn(),
+	setAdminGroups: vi.fn(),
+	updateSettings: vi.fn(),
+	deleteSchedule: vi.fn(),
+	deleteResource: vi.fn(),
+	permissions: vi.fn(),
+	searchGroups: vi.fn(),
+}))
+const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn(), showConfirmation: vi.fn() }))
+vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
+vi.mock('@nextcloud/dialogs', () => dialogs)
+
+const office: ScheduleDetails = { ...schedule, slots: generateSlots(480, 1080, 60) }
+
+let wrapper: VueWrapper | null = null
+
+/**
+ * Mount the settings page and wait for its data.
+ */
+async function mountPage(): Promise<VueWrapper> {
+	wrapper = mount(AdminSettings, { attachTo: document.body })
+	await flushPromises()
+	return wrapper
+}
+
+/**
+ * @param page the mounted page
+ * @param label accessible label of the button
+ */
+async function clickLabelled(page: VueWrapper, label: string): Promise<void> {
+	await page.get(`button[aria-label="${label}"]`).trigger('click')
+	await flushPromises()
+}
+
+describe('AdminSettings', () => {
+	beforeEach(() => {
+		setActivePinia(createPinia())
+		for (const mock of [...Object.values(api), ...Object.values(dialogs)]) {
+			mock.mockReset()
+		}
+		api.schedules.mockResolvedValue([schedule])
+		api.schedule.mockResolvedValue(office)
+		api.resources.mockResolvedValue([resource(), resource({ id: 11, name: 'Projector', status: 'hidden', requiresApproval: true, color: '#aa0000' })])
+		api.resourceTypes.mockResolvedValue([{ id: 1, name: 'Room', description: 'Meeting rooms' }])
+		api.resourceGroups.mockResolvedValue([])
+		api.settings.mockResolvedValue({ pendingBlocksSlots: true })
+		api.adminGroups.mockResolvedValue({ scope: 'app', scopeId: null, groups: ['facility'] })
+		api.permissions.mockResolvedValue([])
+	})
+
+	afterEach(() => {
+		wrapper?.unmount()
+		wrapper = null
+	})
+
+	it('shows schedules, resources and the catalog', async () => {
+		const page = await mountPage()
+
+		const text = page.text()
+		for (const expected of ['Main building', 'Europe/Berlin, 08:00–18:00, 2 resources', 'Room A', 'Projector', 'hidden', 'needs approval', 'Room', 'Meeting rooms', 'No resource groups yet.']) {
+			expect(text).toContain(expected)
+		}
+		expect(page.findComponent(GroupPicker).props('modelValue')).toEqual(['facility'])
+		expect(api.schedule).toHaveBeenCalledWith(1)
+	})
+
+	it('explains when the user may not administer Interspace', async () => {
+		const { ApiError } = await import('../api/client.ts')
+		api.settings.mockRejectedValue(new ApiError('Forbidden', 403, { message: 'Forbidden' }))
+		const page = await mountPage()
+
+		expect(page.text()).toContain('Only Interspace administrators can change these settings.')
+		expect(dialogs.showError).not.toHaveBeenCalled()
+	})
+
+	it('reports other loading failures', async () => {
+		api.resources.mockRejectedValue(new Error('offline'))
+		await mountPage()
+
+		expect(dialogs.showError).toHaveBeenCalledWith('Could not load the Interspace settings')
+	})
+
+	it('saves general settings and administrator groups right away', async () => {
+		api.updateSettings.mockResolvedValue({ pendingBlocksSlots: false })
+		api.setAdminGroups.mockResolvedValue({ scope: 'app', scopeId: null, groups: ['facility', 'it'] })
+		const page = await mountPage()
+
+		page.findComponent(NcCheckboxRadioSwitch).vm.$emit('update:modelValue', false)
+		page.findComponent(GroupPicker).vm.$emit('update:modelValue', ['facility', 'it'])
+		await flushPromises()
+
+		expect(api.updateSettings).toHaveBeenCalledWith({ pendingBlocksSlots: false })
+		expect(api.setAdminGroups).toHaveBeenCalledWith('app', null, ['facility', 'it'])
+		expect(useAdminStore().appAdminGroups).toEqual(['facility', 'it'])
+		expect(dialogs.showSuccess).toHaveBeenCalledTimes(2)
+	})
+
+	it('deletes only after confirmation and reports refusals', async () => {
+		const { ApiError } = await import('../api/client.ts')
+		const page = await mountPage()
+
+		dialogs.showConfirmation.mockResolvedValueOnce(false)
+		await clickLabelled(page, 'Delete Room A')
+		expect(api.deleteResource).not.toHaveBeenCalled()
+
+		dialogs.showConfirmation.mockResolvedValueOnce(true)
+		api.deleteResource.mockResolvedValue(undefined)
+		await clickLabelled(page, 'Delete Room A')
+		expect(api.deleteResource).toHaveBeenCalledWith(10)
+		expect(page.text()).not.toContain('Room A')
+
+		dialogs.showConfirmation.mockResolvedValueOnce(true)
+		api.deleteSchedule.mockRejectedValue(new ApiError('The schedule still has resources', 409, { message: 'The schedule still has resources' }))
+		await clickLabelled(page, 'Delete Main building')
+		expect(dialogs.showError).toHaveBeenCalledWith('The schedule still has resources')
+		expect(page.text()).toContain('Main building')
+	})
+
+	it('opens the editors', async () => {
+		const page = await mountPage()
+
+		await clickLabelled(page, 'Edit Main building')
+		expect(page.findComponent(ScheduleEditor).props('schedule')).toEqual(office)
+		page.findComponent(ScheduleEditor).vm.$emit('close')
+		await flushPromises()
+		expect(page.findComponent(ScheduleEditor).exists()).toBe(false)
+
+		await clickLabelled(page, 'Edit Projector')
+		expect(page.findComponent(ResourceEditor).props('resource')).toMatchObject({ id: 11 })
+		page.findComponent(ResourceEditor).vm.$emit('close')
+		await flushPromises()
+
+		const add = page.findAll('button').find((button) => button.text() === 'Add resource to Main building')
+		await add?.trigger('click')
+		await flushPromises()
+		expect(page.findComponent(ResourceEditor).props('scheduleId')).toBe(1)
+	})
+})
