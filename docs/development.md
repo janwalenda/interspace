@@ -69,6 +69,8 @@ Outside Docker, set `NEXTCLOUD_ROOT` to the Nextcloud installation and run `comp
 Playwright drives a real Chromium against a running Nextcloud with Interspace enabled and some data
 (at least one schedule with a reservation and a bookable resource with free slots in the coming days).
 The booking test creates a reservation and cancels it again, so the test account receives the usual mails.
+The CalDAV test (`caldav.spec.ts`) invites a room from an event in the test user's calendar
+(`NEXTCLOUD_CALENDAR`, default `personal`); the test user needs an email address for that.
 
 Nextcloud's welcome wizard covers the page for accounts that never saw it. Mark it as seen for the test account once:
 

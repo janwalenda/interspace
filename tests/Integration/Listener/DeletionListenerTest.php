@@ -11,6 +11,8 @@ namespace OCA\Interspace\Tests\Integration\Listener;
 
 use OCA\Interspace\Db\AdminAssignment;
 use OCA\Interspace\Db\AdminAssignmentMapper;
+use OCA\Interspace\Db\CalendarLink;
+use OCA\Interspace\Db\CalendarLinkMapper;
 use OCA\Interspace\Db\CalendarToken;
 use OCA\Interspace\Db\CalendarTokenMapper;
 use OCA\Interspace\Db\Participant;
@@ -37,19 +39,27 @@ use PHPUnit\Framework\Attributes\CoversClass;
 final class DeletionListenerTest extends DatabaseTestCase {
 	private const RESOURCE = 7;
 
-	public function testUserDeletionRemovesPermissionsParticipationsAndTokens(): void {
+	public function testUserDeletionRemovesPermissionsParticipationsTokensAndCalendarLinks(): void {
 		$this->permission(PrincipalType::User, 'gone');
 		$this->permission(PrincipalType::User, 'stays');
 		$this->permission(PrincipalType::Group, 'gone');
 		$series = $this->fixtures->series([], []);
 		$this->participant($series->getId(), 'gone');
 		$this->token('gone');
+		$link = new CalendarLink();
+		$link->setEventUid('event');
+		$link->setResourceId(self::RESOURCE);
+		$link->setSeriesId($series->getId());
+		$link->setOrganizerUid('gone');
+		$link->setCreatedAt(Fixtures::NOW);
+		Server::get(CalendarLinkMapper::class)->insert($link);
 
 		Server::get(UserDeletedListener::class)->handle(new UserDeletedEvent($this->user('gone')));
 
 		self::assertSame(['User:stays', 'Group:gone'], $this->principals());
 		self::assertSame([], Server::get(ParticipantMapper::class)->findBySeries($series->getId()));
 		self::assertSame([], Server::get(CalendarTokenMapper::class)->findByOwner('gone'));
+		self::assertNull(Server::get(CalendarLinkMapper::class)->findBySeries($series->getId()));
 	}
 
 	public function testGroupDeletionRemovesPermissionsAndAdminAssignments(): void {
