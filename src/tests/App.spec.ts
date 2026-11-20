@@ -9,7 +9,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App.vue'
-import { hourlySlots, resource, schedule } from './fixtures/data.ts'
+import { hourlySlots, reservation, resource, schedule } from './fixtures/data.ts'
 
 const api = vi.hoisted(() => ({
 	me: vi.fn(),
@@ -17,9 +17,10 @@ const api = vi.hoisted(() => ({
 	resources: vi.fn(),
 	slots: vi.fn(),
 	occupancy: vi.fn(),
+	createReservation: vi.fn(),
 }))
-const dialogs = vi.hoisted(() => ({ showError: vi.fn() }))
-vi.mock('../api/client.ts', () => ({ api }))
+const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn() }))
+vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
 vi.mock('@nextcloud/dialogs', () => dialogs)
 
 let wrapper: VueWrapper | null = null
@@ -48,6 +49,7 @@ describe('App', () => {
 		api.slots.mockResolvedValue(hourlySlots('2027-01-11', [10]))
 		api.occupancy.mockResolvedValue([])
 		dialogs.showError.mockReset()
+		dialogs.showSuccess.mockReset()
 	})
 
 	it('lists schedules and shows the first one', async () => {
@@ -80,5 +82,24 @@ describe('App', () => {
 		await mountApp()
 
 		expect(dialogs.showError).toHaveBeenCalledWith('Could not load Interspace')
+	})
+
+	it('books a free slot and refreshes the schedule', async () => {
+		api.schedules.mockResolvedValue([schedule])
+		api.resources.mockResolvedValue([resource({ requiresApproval: true })])
+		api.createReservation.mockResolvedValue(reservation({ status: 'pending' }))
+		const wrapper = await mountApp()
+		const loadsBefore = api.occupancy.mock.calls.length
+
+		await wrapper.get('.day-grid__free').trigger('click')
+		await flushPromises()
+		expect(document.body.textContent).toContain('New reservation')
+		document.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
+		await flushPromises()
+
+		expect(api.createReservation).toHaveBeenCalledWith(expect.objectContaining({ resourceIds: [10], start: '2027-01-11T10:00:00+01:00' }))
+		expect(dialogs.showSuccess).toHaveBeenCalledWith('Reservation requested, it awaits approval')
+		expect(api.occupancy.mock.calls.length).toBeGreaterThan(loadsBefore)
+		expect(document.body.textContent).not.toContain('New reservation')
 	})
 })

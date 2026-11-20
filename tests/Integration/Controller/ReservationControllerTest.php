@@ -72,6 +72,7 @@ final class ReservationControllerTest extends DatabaseTestCase {
 		self::assertSame('2027-01-11T09:00:00+00:00', $created['start'] ?? null);
 		self::assertSame(2, $created['occurrences'] ?? null);
 		self::assertTrue($created['canEdit'] ?? null);
+		self::assertSame([self::$alice->getUID() => self::$alice->getDisplayName()], $created['displayNames'] ?? null);
 		$id = $this->id($created);
 
 		self::assertSame('Sync', $this->body($this->controller->show($id), Http::STATUS_OK)['title'] ?? null);
