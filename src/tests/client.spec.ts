@@ -1,0 +1,63 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Interspace contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { AxiosError, AxiosHeaders } from 'axios'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, ApiError } from '../api/client.ts'
+
+const axios = vi.hoisted(() => ({ request: vi.fn() }))
+vi.mock('@nextcloud/axios', async () => ({ default: axios, isAxiosError: (await import('axios')).isAxiosError }))
+vi.mock('@nextcloud/router', () => ({ generateOcsUrl: (path: string) => `/ocs/v2.php${path}` }))
+
+describe('API client', () => {
+	beforeEach(() => {
+		axios.request.mockReset()
+	})
+
+	it('unwraps the OCS envelope', async () => {
+		axios.request.mockResolvedValue({ data: { ocs: { data: { userId: 'alice', isAppAdmin: false } } } })
+
+		await expect(api.me()).resolves.toEqual({ userId: 'alice', isAppAdmin: false })
+		expect(axios.request).toHaveBeenCalledWith({ method: 'get', url: '/ocs/v2.php/apps/interspace/api/v1/me', params: undefined, data: undefined })
+	})
+
+	it('accepts responses without content', async () => {
+		axios.request.mockResolvedValue({ status: 204, data: '' })
+
+		await expect(api.deleteReservation(5, 'future')).resolves.toBeUndefined()
+		expect(axios.request).toHaveBeenCalledWith(expect.objectContaining({ method: 'delete', url: '/ocs/v2.php/apps/interspace/api/v1/reservations/5', params: { scope: 'future' } }))
+	})
+
+	it('sends changes with their scope and searches Nextcloud users', async () => {
+		axios.request.mockResolvedValue({ data: { ocs: { data: [] } } })
+		const input = { resourceIds: [1], title: 'T', description: null, start: 's', end: 'e', recurrence: null, participants: [], invitees: [], guests: [] }
+
+		await api.updateReservation(5, 'all', input)
+		await api.rejectReservation(5, null)
+		await api.searchUsers('ali')
+
+		expect(axios.request.mock.calls.map(([config]) => [config.method, config.url, config.data, config.params])).toEqual([
+			['put', '/ocs/v2.php/apps/interspace/api/v1/reservations/5', { ...input, scope: 'all' }, undefined],
+			['post', '/ocs/v2.php/apps/interspace/api/v1/reservations/5/reject', { reason: null }, undefined],
+			['get', '/ocs/v2.php/core/autocomplete/get', undefined, { search: 'ali', itemType: 'interspace', itemId: '', shareTypes: [0], limit: 10 }],
+		])
+	})
+
+	it('turns HTTP errors into ApiError with the server body', async () => {
+		const body = { message: 'Not allowed', violations: [] }
+		const response = { status: 409, statusText: 'Conflict', headers: {}, config: { headers: new AxiosHeaders() }, data: { ocs: { data: body } } }
+		axios.request.mockRejectedValue(new AxiosError('Request failed', '409', undefined, undefined, response))
+
+		const error = await api.approveReservation(5).catch((caught: unknown) => caught)
+		expect(error).toBeInstanceOf(ApiError)
+		expect(error).toMatchObject({ message: 'Not allowed', status: 409, body })
+	})
+
+	it('passes other failures on', async () => {
+		axios.request.mockRejectedValue(new TypeError('broken'))
+
+		await expect(api.schedules()).rejects.toThrow(TypeError)
+	})
+})

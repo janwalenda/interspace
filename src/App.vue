@@ -3,10 +3,10 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
-import type { Occupancy, Resource } from './api/types.ts'
+import type { Occupancy, Reservation, Resource } from './api/types.ts'
 
 import { mdiCalendarClock } from '@mdi/js'
-import { showError } from '@nextcloud/dialogs'
+import { showError, showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { computed, onMounted, ref } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
@@ -16,6 +16,7 @@ import NcContent from '@nextcloud/vue/components/NcContent'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import ReservationDialog from './components/ReservationDialog.vue'
 import ReservationSidebar from './components/ReservationSidebar.vue'
 import ScheduleView from './components/ScheduleView.vue'
 import { useCatalogStore } from './stores/catalog.ts'
@@ -23,6 +24,9 @@ import { useCatalogStore } from './stores/catalog.ts'
 const catalog = useCatalogStore()
 const selectedScheduleId = ref<number | null>(null)
 const selectedReservation = ref<Occupancy | null>(null)
+/** what the reservation dialog shows: a free slot to book or a reservation to change */
+const dialog = ref<{ slot: { resourceId: number, start: string, end: string } } | { reservation: Reservation } | null>(null)
+const refreshKey = ref(0)
 
 const schedule = computed(() => catalog.schedules.find((candidate) => candidate.id === selectedScheduleId.value) ?? null)
 const scheduleResources = computed(() => schedule.value ? catalog.resourcesOf(schedule.value.id) : [])
@@ -38,15 +42,50 @@ function selectSchedule(id: number): void {
 }
 
 /**
- * Start booking a free slot (the dialog follows in #19).
+ * Open the reservation dialog for a free slot.
  *
  * @param resource resource to book
  * @param start start of the selected slot (ISO 8601)
  * @param end end of the selected slot (ISO 8601)
  */
 function book(resource: Resource, start: string, end: string): void {
-	// The reservation dialog follows in #19.
-	void [resource, start, end]
+	dialog.value = { slot: { resourceId: resource.id, start, end } }
+}
+
+/**
+ * Open the reservation dialog for an existing reservation.
+ *
+ * @param reservation the reservation to change
+ */
+function edit(reservation: Reservation): void {
+	dialog.value = { reservation }
+}
+
+/**
+ * Show the saved reservation in the schedule.
+ *
+ * @param reservation the reservation as saved by the server
+ */
+function saved(reservation: Reservation): void {
+	const created = dialog.value !== null && 'slot' in dialog.value
+	dialog.value = null
+	selectedReservation.value = null
+	refreshKey.value++
+	if (!created) {
+		showSuccess(t('interspace', 'Reservation updated'))
+	} else if (reservation.status === 'pending') {
+		showSuccess(t('interspace', 'Reservation requested, it awaits approval'))
+	} else {
+		showSuccess(t('interspace', 'Reservation booked'))
+	}
+}
+
+/**
+ * Close the details of a reservation that was deleted or decided on, and refresh the schedule.
+ */
+function changed(): void {
+	selectedReservation.value = null
+	refreshKey.value++
 }
 
 onMounted(async () => {
@@ -82,6 +121,7 @@ onMounted(async () => {
 				v-else-if="schedule"
 				:schedule="schedule"
 				:resources="scheduleResources"
+				:refreshKey="refreshKey"
 				@select="(reservation) => selectedReservation = reservation"
 				@book="book" />
 			<NcEmptyContent
@@ -101,7 +141,17 @@ onMounted(async () => {
 			:occupancy="selectedReservation"
 			:resources="scheduleResources"
 			:timeZone="schedule.timezone"
-			@close="selectedReservation = null" />
+			@close="selectedReservation = null"
+			@edit="edit"
+			@changed="changed" />
+
+		<ReservationDialog
+			v-if="dialog && schedule"
+			:schedule="schedule"
+			:resources="scheduleResources"
+			v-bind="dialog"
+			@saved="saved"
+			@close="dialog = null" />
 	</NcContent>
 </template>
 

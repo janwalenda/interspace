@@ -67,7 +67,16 @@ Outside Docker, set `NEXTCLOUD_ROOT` to the Nextcloud installation and run `comp
 ## End-to-end tests
 
 Playwright drives a real Chromium against a running Nextcloud with Interspace enabled and some data
-(at least one schedule with a resource and a reservation):
+(at least one schedule with a reservation and a bookable resource with free slots in the coming days).
+The booking test creates a reservation and cancels it again, so the test account receives the usual mails.
+
+Nextcloud's welcome wizard covers the page for accounts that never saw it. Mark it as seen for the test account once:
+
+```sh
+docker compose exec --user www-data app php occ user:setting <user> firstrunwizard show "$(docker compose exec --user www-data app php occ status --output=json | jq -r .versionstring)"
+```
+
+Then run the tests:
 
 ```sh
 npx playwright install chromium   # once

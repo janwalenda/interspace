@@ -18,6 +18,7 @@ use OCA\Interspace\Domain\Enum\ParticipantRole;
 use OCA\Interspace\ResponseDefinitions;
 use OCA\Interspace\Service\OccupancyEntry;
 use OCA\Interspace\Service\SeriesSnapshot;
+use OCP\IUserManager;
 
 /**
  * Converts reservations into their API representation. Times are ISO 8601 in UTC.
@@ -26,6 +27,14 @@ use OCA\Interspace\Service\SeriesSnapshot;
  * @psalm-import-type InterspaceReservation from ResponseDefinitions
  */
 final class ReservationSerializer {
+	/**
+	 * @psalm-api instantiated by the Nextcloud DI container
+	 */
+	public function __construct(
+		private readonly IUserManager $userManager,
+	) {
+	}
+
 	/**
 	 * @return InterspaceOccupancy
 	 */
@@ -58,6 +67,12 @@ final class ReservationSerializer {
 			static fn (Participant $p): ?string => $p->getUserId(),
 			$snapshot->participantsWithRole($role),
 		), static fn (?string $id): bool => $id !== null));
+		$participants = $userIds(ParticipantRole::Participant);
+		$invitees = $userIds(ParticipantRole::Invitee);
+		$displayNames = [];
+		foreach ([$series->getOwnerUid(), ...$participants, ...$invitees] as $userId) {
+			$displayNames[$userId] = $this->userManager->getDisplayName($userId) ?? $userId;
+		}
 
 		return [
 			'id' => $reservation->getId(),
@@ -72,13 +87,14 @@ final class ReservationSerializer {
 			'recurrence' => $recurrenceData,
 			'occurrences' => count($snapshot->reservations),
 			'owner' => $series->getOwnerUid(),
-			'participants' => $userIds(ParticipantRole::Participant),
-			'invitees' => $userIds(ParticipantRole::Invitee),
+			'participants' => $participants,
+			'invitees' => $invitees,
 			'guests' => array_map(
 				static fn (Participant $p): array => ['email' => $p->getEmail() ?? '', 'name' => $p->getDisplayName()],
 				$snapshot->participantsWithRole(ParticipantRole::Guest),
 			),
 			'canEdit' => $canEdit,
+			'displayNames' => $displayNames,
 		];
 	}
 

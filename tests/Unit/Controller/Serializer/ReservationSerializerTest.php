@@ -17,6 +17,7 @@ use OCA\Interspace\Domain\Enum\ParticipantRole;
 use OCA\Interspace\Domain\Enum\ReservationStatus;
 use OCA\Interspace\Service\OccupancyEntry;
 use OCA\Interspace\Service\SeriesSnapshot;
+use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -57,7 +58,8 @@ final class ReservationSerializerTest extends TestCase {
 			'invitees' => ['carol'],
 			'guests' => [['email' => 'g@example.com', 'name' => 'Guest']],
 			'canEdit' => false,
-		], (new ReservationSerializer())->reservation($second, $snapshot, false));
+			'displayNames' => ['alice' => 'Alice Example', 'bob' => 'Bob Example', 'carol' => 'carol'],
+		], $this->serializer()->reservation($second, $snapshot, false));
 		self::assertTrue($snapshot->involves('carol'));
 		self::assertTrue($snapshot->involves('alice'));
 		self::assertFalse($snapshot->involves('dave'));
@@ -69,6 +71,13 @@ final class ReservationSerializerTest extends TestCase {
 		self::assertSame([
 			'id' => 7, 'seriesId' => 2, 'resourceIds' => [5], 'start' => '2027-01-11T09:00:00+00:00', 'end' => '2027-01-11T10:00:00+00:00',
 			'status' => 'approved', 'isRecurring' => false, 'reference' => null, 'title' => null, 'owner' => null, 'isOwner' => false, 'canEdit' => false,
-		], (new ReservationSerializer())->occupancy($entry));
+		], $this->serializer()->occupancy($entry));
+	}
+
+	private function serializer(): ReservationSerializer {
+		$users = $this->createMock(IUserManager::class);
+		// Carol's account is gone, so her user id stands in for the name.
+		$users->method('getDisplayName')->willReturnCallback(static fn (string $uid): ?string => ['alice' => 'Alice Example', 'bob' => 'Bob Example'][$uid] ?? null);
+		return new ReservationSerializer($users);
 	}
 }

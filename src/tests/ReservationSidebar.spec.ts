@@ -3,41 +3,25 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Reservation } from '../api/types.ts'
+import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReservationSidebar from '../components/ReservationSidebar.vue'
-import { occupancy, resource } from './fixtures/data.ts'
+import { occupancy, reservation, resource } from './fixtures/data.ts'
 
-const api = vi.hoisted(() => ({ reservation: vi.fn() }))
-const dialogs = vi.hoisted(() => ({ showError: vi.fn() }))
+const api = vi.hoisted(() => ({ reservation: vi.fn(), deleteReservation: vi.fn(), approveReservation: vi.fn(), rejectReservation: vi.fn() }))
+const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn() }))
 vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
 vi.mock('@nextcloud/dialogs', () => dialogs)
 
-const details: Reservation = {
-	id: 100,
-	seriesId: 50,
-	reference: 'REF',
-	title: 'Board meeting',
-	description: 'Quarterly numbers',
-	start: '2027-01-11T09:00:00+00:00',
-	end: '2027-01-11T11:00:00+00:00',
-	status: 'approved',
-	resourceIds: [10],
-	recurrence: null,
-	occurrences: 1,
-	owner: 'alice',
-	participants: ['bob'],
-	invitees: ['carol'],
-	guests: [{ email: 'guest@example.com', name: 'Guest' }],
-	canEdit: true,
-}
+const details = reservation()
 
 describe('ReservationSidebar', () => {
 	beforeEach(() => {
-		api.reservation.mockReset()
-		dialogs.showError.mockReset()
+		for (const mock of [api.reservation, api.deleteReservation, api.approveReservation, api.rejectReservation, dialogs.showError, dialogs.showSuccess]) {
+			mock.mockReset()
+		}
 	})
 
 	it('shows the details of reservations the user may see', async () => {
@@ -48,7 +32,7 @@ describe('ReservationSidebar', () => {
 
 		expect(api.reservation).toHaveBeenCalledWith(100)
 		const text = wrapper.text()
-		for (const expected of ['Board meeting', 'Room A', 'REF', 'Quarterly numbers', 'Participants', 'invited', 'Guest', 'guest@example.com', 'Add to calendar (.ics)']) {
+		for (const expected of ['Board meeting', 'Room A', 'REF', 'Quarterly numbers', 'Participants', 'Alice Example', 'Bob Example', 'Carol Example', 'invited', 'Guest', 'guest@example.com', 'Add to calendar (.ics)']) {
 			expect(text).toContain(expected)
 		}
 	})
@@ -74,4 +58,91 @@ describe('ReservationSidebar', () => {
 		await flushPromises()
 		expect(dialogs.showError).toHaveBeenCalledOnce()
 	})
+
+	it('opens the editor for reservations the user may change', async () => {
+		api.reservation.mockResolvedValue(details)
+		const wrapper = mount(ReservationSidebar, { props: { occupancy: occupancy(), resources: [resource()], timeZone: 'Europe/Berlin' } })
+		await flushPromises()
+
+		await buttonOf(wrapper, 'Edit').trigger('click')
+		expect(wrapper.emitted('edit')).toEqual([[details]])
+		expect(wrapper.text()).not.toContain('Approve')
+
+		api.reservation.mockResolvedValue(reservation({ canEdit: false }))
+		const foreign = mount(ReservationSidebar, { props: { occupancy: occupancy({ id: 101 }), resources: [resource()], timeZone: 'Europe/Berlin' } })
+		await flushPromises()
+		expect(foreign.text()).not.toContain('Edit')
+		expect(foreign.text()).not.toContain('Cancel reservation')
+	})
+
+	it('cancels a series within the chosen scope', async () => {
+		api.reservation.mockResolvedValue(reservation({ occurrences: 4 }))
+		api.deleteReservation.mockResolvedValue(null)
+		const wrapper = mount(ReservationSidebar, { attachTo: document.body, props: { occupancy: occupancy(), resources: [resource()], timeZone: 'Europe/Berlin' } })
+		await flushPromises()
+
+		await buttonOf(wrapper, 'Cancel reservation').trigger('click')
+		await flushPromises()
+		const all = [...document.querySelectorAll<HTMLInputElement>('input[name="change-scope"]')].find((radio) => radio.value === 'all')
+		all?.click()
+		await flushPromises()
+		document.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
+		await flushPromises()
+
+		expect(api.deleteReservation).toHaveBeenCalledWith(100, 'all')
+		expect(dialogs.showSuccess).toHaveBeenCalledWith('Reservation cancelled')
+		expect(wrapper.emitted('changed')).toHaveLength(1)
+		wrapper.unmount()
+	})
+
+	it('lets resource administrators approve and reject pending reservations', async () => {
+		const { ApiError } = await import('../api/client.ts')
+		api.reservation.mockResolvedValue(reservation({ status: 'pending', canEdit: false }))
+		api.approveReservation.mockRejectedValueOnce(new ApiError('Already decided', 409, { message: 'Already decided' }))
+		api.rejectReservation.mockResolvedValue(reservation({ status: 'rejected' }))
+		const wrapper = mount(ReservationSidebar, {
+			attachTo: document.body,
+			props: { occupancy: occupancy({ status: 'pending' }), resources: [resource({ isAdmin: true })], timeZone: 'Europe/Berlin' },
+		})
+		await flushPromises()
+
+		await buttonOf(wrapper, 'Approve').trigger('click')
+		await flushPromises()
+		expect(api.approveReservation).toHaveBeenCalledWith(100)
+		expect(dialogs.showError).toHaveBeenCalledWith('Already decided')
+
+		await buttonOf(wrapper, 'Reject').trigger('click')
+		await flushPromises()
+		const reason = document.querySelector('textarea')
+		if (reason) {
+			reason.value = ' Room is closed '
+			reason.dispatchEvent(new Event('input'))
+		}
+		document.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
+		await flushPromises()
+
+		expect(api.rejectReservation).toHaveBeenCalledWith(100, 'Room is closed')
+		expect(wrapper.emitted('changed')).toHaveLength(1)
+		wrapper.unmount()
+	})
+
+	it('hides decisions from people who do not administer the resource', async () => {
+		api.reservation.mockResolvedValue(reservation({ status: 'pending' }))
+		const wrapper = mount(ReservationSidebar, { props: { occupancy: occupancy({ status: 'pending' }), resources: [resource()], timeZone: 'Europe/Berlin' } })
+		await flushPromises()
+
+		expect(wrapper.text()).not.toContain('Approve')
+	})
 })
+
+/**
+ * @param wrapper the mounted sidebar
+ * @param text visible text of the button
+ */
+function buttonOf(wrapper: VueWrapper, text: string): DOMWrapper<Element> {
+	const found = wrapper.findAll('button').find((candidate) => candidate.text() === text)
+	if (!found) {
+		throw new Error(`No button ${text}`)
+	}
+	return found
+}

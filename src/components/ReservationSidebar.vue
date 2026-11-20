@@ -3,20 +3,23 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
-import type { Occupancy, Reservation, Resource } from '../api/types.ts'
+import type { ChangeScope, Occupancy, Reservation, Resource } from '../api/types.ts'
 
-import { mdiCalendarExport } from '@mdi/js'
-import { showError } from '@nextcloud/dialogs'
+import { mdiCalendarExport, mdiCheck, mdiClose, mdiDelete, mdiPencil } from '@mdi/js'
+import { showError, showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import { computed, ref, watch } from 'vue'
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcChip from '@nextcloud/vue/components/NcChip'
+import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcUserBubble from '@nextcloud/vue/components/NcUserBubble'
+import ScopePicker from './ScopePicker.vue'
 import { api, ApiError } from '../api/client.ts'
 import { formatDateTimeRange } from '../utils/dates.ts'
 
@@ -28,10 +31,18 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	close: []
+	edit: [reservation: Reservation]
+	/** the reservation was deleted, approved or rejected */
+	changed: []
 }>()
 
 const details = ref<Reservation | null>(null)
 const loading = ref(false)
+const busy = ref(false)
+const confirmingDelete = ref(false)
+const deleteScope = ref<ChangeScope>('this')
+const rejecting = ref(false)
+const rejectReason = ref('')
 
 const canSeeDetails = computed(() => props.occupancy.title !== null)
 const title = computed(() => details.value?.title ?? props.occupancy.title ?? t('interspace', 'Reserved'))
@@ -41,6 +52,61 @@ const resourceNames = computed(() => props.resources
 	.map((resource) => resource.name)
 	.join(', '))
 const statusText = computed(() => props.occupancy.status === 'pending' ? t('interspace', 'Pending approval') : t('interspace', 'Confirmed'))
+const canDecide = computed(() => details.value?.status === 'pending'
+	&& props.resources.some((resource) => resource.isAdmin && props.occupancy.resourceIds.includes(resource.id)))
+
+/**
+ * @param userId Nextcloud user ID
+ */
+function nameOf(userId: string): string {
+	return details.value?.displayNames[userId] ?? userId
+}
+
+/**
+ * Run a change of the reservation and tell the parent about it.
+ *
+ * @param change the API call
+ * @param success message shown afterwards
+ * @param failure message shown when the call fails
+ */
+async function act(change: () => Promise<unknown>, success: string, failure: string): Promise<void> {
+	busy.value = true
+	try {
+		await change()
+		showSuccess(success)
+		emit('changed')
+	} catch (error) {
+		showError(error instanceof ApiError && error.body?.message ? error.body.message : failure)
+	} finally {
+		busy.value = false
+		confirmingDelete.value = false
+		rejecting.value = false
+	}
+}
+
+/**
+ * Delete the reservation within the chosen scope.
+ */
+function remove(): Promise<void> {
+	const scope = (details.value?.occurrences ?? 1) > 1 ? deleteScope.value : 'this'
+	return act(() => api.deleteReservation(props.occupancy.id, scope), t('interspace', 'Reservation cancelled'), t('interspace', 'Could not cancel the reservation'))
+}
+
+/**
+ * Approve the pending reservation.
+ */
+function approve(): Promise<void> {
+	return act(() => api.approveReservation(props.occupancy.id), t('interspace', 'Reservation approved'), t('interspace', 'Could not approve the reservation'))
+}
+
+/**
+ * Reject the pending reservation with the entered reason.
+ */
+function reject(): Promise<void> {
+	const reason = rejectReason.value.trim()
+	return act(() => api.rejectReservation(props.occupancy.id, reason === '' ? null : reason), t('interspace', 'Reservation rejected'), t('interspace', 'Could not reject the reservation'))
+}
+
 const icsUrl = computed(() => generateUrl('/apps/interspace/reservations/{id}.ics', { id: props.occupancy.id }))
 
 watch(() => props.occupancy.id, async () => {
@@ -90,15 +156,15 @@ watch(() => props.occupancy.id, async () => {
 					{{ details.description }}
 				</p>
 				<h3>{{ t('interspace', 'Booked by') }}</h3>
-				<NcUserBubble :user="details.owner" :displayName="details.owner" />
+				<NcUserBubble :user="details.owner" :displayName="nameOf(details.owner)" />
 				<template v-if="details.participants.length + details.invitees.length > 0">
 					<h3>{{ t('interspace', 'Participants') }}</h3>
 					<ul class="reservation-sidebar__people">
 						<li v-for="user in details.participants" :key="user">
-							<NcUserBubble :user="user" :displayName="user" />
+							<NcUserBubble :user="user" :displayName="nameOf(user)" />
 						</li>
 						<li v-for="user in details.invitees" :key="user">
-							<NcUserBubble :user="user" :displayName="user" />
+							<NcUserBubble :user="user" :displayName="nameOf(user)" />
 							<span class="reservation-sidebar__hint">{{ t('interspace', 'invited') }}</span>
 						</li>
 					</ul>
@@ -112,14 +178,87 @@ watch(() => props.occupancy.id, async () => {
 						</li>
 					</ul>
 				</template>
-				<NcButton variant="secondary" :href="icsUrl">
-					<template #icon>
-						<NcIconSvgWrapper :path="mdiCalendarExport" />
-					</template>
-					{{ t('interspace', 'Add to calendar (.ics)') }}
-				</NcButton>
+				<div v-if="canDecide" class="reservation-sidebar__actions">
+					<NcButton variant="success" :disabled="busy" @click="approve">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiCheck" />
+						</template>
+						{{ t('interspace', 'Approve') }}
+					</NcButton>
+					<NcButton variant="error" :disabled="busy" @click="rejecting = true">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiClose" />
+						</template>
+						{{ t('interspace', 'Reject') }}
+					</NcButton>
+				</div>
+				<div class="reservation-sidebar__actions">
+					<NcButton
+						v-if="details.canEdit"
+						variant="primary"
+						:disabled="busy"
+						@click="emit('edit', details)">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiPencil" />
+						</template>
+						{{ t('interspace', 'Edit') }}
+					</NcButton>
+					<NcButton
+						v-if="details.canEdit"
+						variant="error"
+						:disabled="busy"
+						@click="confirmingDelete = true">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiDelete" />
+						</template>
+						{{ t('interspace', 'Cancel reservation') }}
+					</NcButton>
+					<NcButton variant="secondary" :href="icsUrl">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiCalendarExport" />
+						</template>
+						{{ t('interspace', 'Add to calendar (.ics)') }}
+					</NcButton>
+				</div>
 			</template>
 		</div>
+
+		<NcDialog
+			v-if="confirmingDelete && details"
+			:name="t('interspace', 'Cancel reservation')"
+			:message="t('interspace', 'Everybody involved is notified about the cancellation.')"
+			isForm
+			:open="true"
+			@update:open="(open) => confirmingDelete = open"
+			@submit="remove">
+			<ScopePicker v-if="details.occurrences > 1" v-model="deleteScope" />
+			<template #actions>
+				<NcButton variant="tertiary" @click="confirmingDelete = false">
+					{{ t('interspace', 'Keep reservation') }}
+				</NcButton>
+				<NcButton variant="error" type="submit" :disabled="busy">
+					{{ t('interspace', 'Cancel reservation') }}
+				</NcButton>
+			</template>
+		</NcDialog>
+
+		<NcDialog
+			v-if="rejecting"
+			:name="t('interspace', 'Reject reservation')"
+			isForm
+			:open="true"
+			@update:open="(open) => rejecting = open"
+			@submit="reject">
+			<NcTextArea v-model="rejectReason" :label="t('interspace', 'Reason (sent to the person who booked)')" />
+			<template #actions>
+				<NcButton variant="tertiary" @click="rejecting = false">
+					{{ t('interspace', 'Back') }}
+				</NcButton>
+				<NcButton variant="error" type="submit" :disabled="busy">
+					{{ t('interspace', 'Reject') }}
+				</NcButton>
+			</template>
+		</NcDialog>
 	</NcAppSidebar>
 </template>
 
@@ -170,6 +309,12 @@ watch(() => props.occupancy.id, async () => {
 	margin: 0;
 	padding: 0;
 	list-style: none;
+}
+
+.reservation-sidebar__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: calc(var(--default-grid-baseline) * 2);
 }
 
 .reservation-sidebar__hint {

@@ -104,6 +104,37 @@ export interface Reservation {
 	invitees: string[]
 	guests: Guest[]
 	canEdit: boolean
+	/** Display names of the owner, participants and invitees, keyed by user ID. */
+	displayNames: Record<string, string>
+}
+
+export type RecurrenceType = 'daily' | 'weekly' | 'monthly_by_day' | 'monthly_by_weekday' | 'yearly' | 'custom'
+
+export interface RecurrenceInput {
+	type: RecurrenceType
+	interval?: number
+	weekdays?: number[]
+	count?: number
+	until?: string
+	dates?: string[]
+}
+
+export interface ReservationInput {
+	resourceIds: number[]
+	title: string
+	description: string | null
+	start: string
+	end: string
+	recurrence: RecurrenceInput | null
+	participants: string[]
+	invitees: string[]
+	guests: Guest[]
+}
+
+export interface UserSuggestion {
+	id: string
+	label: string
+	subline: string
 }
 
 export interface ValidationError {

@@ -126,6 +126,7 @@ namespace OCA\Interspace;
  *     invitees: list<string>,
  *     guests: list<array{email: string, name: string|null}>,
  *     canEdit: bool,
+ *     displayNames: array<string, string>,
  * }
  *
  * @psalm-type InterspaceSettings = array{
