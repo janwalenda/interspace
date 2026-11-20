@@ -83,7 +83,9 @@ npx playwright install chromium   # once
 NEXTCLOUD_URL=https://app.nextcloud.orb.local NEXTCLOUD_USER=admin NEXTCLOUD_PASSWORD=… npm run test:e2e
 ```
 
-Without `NEXTCLOUD_PASSWORD` the tests are skipped. Screenshots land in `test-results/`.
+The administration tests sign in as a Nextcloud administrator given by `NEXTCLOUD_ADMIN_USER` and
+`NEXTCLOUD_ADMIN_PASSWORD`; they create and delete a resource type. Without `NEXTCLOUD_PASSWORD` the
+booking tests are skipped, without `NEXTCLOUD_ADMIN_PASSWORD` the administration tests. Screenshots land in `test-results/`.
 
 ## Frontend development
 
