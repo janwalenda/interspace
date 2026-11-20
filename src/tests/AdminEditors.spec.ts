@@ -181,12 +181,12 @@ describe('ScheduleEditor', () => {
 
 	it('shows field errors and other failures', async () => {
 		const { ApiError } = await import('../api/client.ts')
-		api.createSchedule.mockRejectedValueOnce(new ApiError('Invalid', 400, { message: 'Invalid', errors: [{ field: 'slots.1.endMinute', code: 'overlap', message: 'Slots must not overlap' }] }))
+		api.createSchedule.mockRejectedValueOnce(new ApiError('Invalid', 400, { message: 'Invalid', errors: [{ field: 'slots.1.endMinute', code: 'overlapping_slots', message: 'Slots must not overlap' }] }))
 		api.createSchedule.mockRejectedValueOnce(new Error('offline'))
 		await open(ScheduleEditor)
 
 		await submit()
-		expect(document.body.textContent).toContain('Slots must not overlap')
+		expect(document.body.textContent).toContain('Time slots must not overlap')
 		await submit()
 		expect(document.body.textContent).toContain('Could not save the schedule')
 	})
@@ -272,7 +272,7 @@ describe('ResourceEditor', () => {
 
 		expect(document.body.textContent).toContain('Could not load who may use this resource')
 		await submit()
-		expect(field(editor, 'Maximum duration (minutes)').props('helperText')).toBe('The maximum duration must not be shorter')
+		expect(field(editor, 'Maximum duration (minutes)').props('helperText')).toBe('The maximum must not be smaller than the minimum')
 	})
 })
 
@@ -322,12 +322,12 @@ describe('CatalogList', () => {
 		parent.vm.$emit('update:modelValue', { id: 2, label: 'Floor 1' })
 		await submit()
 		expect(api.updateResourceGroup).toHaveBeenCalledWith(1, 'Building', 2)
-		expect(document.body.textContent).toContain('A group cannot be inside its own subgroup')
+		expect(document.body.textContent).toContain('A group cannot be placed inside itself or one of its subgroups')
 
 		dialogs.showConfirmation.mockResolvedValue(true)
 		await list.get('button[aria-label="Delete Floor 1"]').trigger('click')
 		await flushPromises()
-		expect(dialogs.showError).toHaveBeenCalledWith('In use')
+		expect(dialogs.showError).toHaveBeenCalledWith('Could not delete Floor 1')
 	})
 })
 

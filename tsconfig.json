@@ -30,7 +30,8 @@
 	"include": [
 		"src/**/*.ts",
 		"src/**/*.vue",
-		"*.config.ts"
+		"*.config.ts",
+		"scripts/l10n-catalog.ts"
 	],
 	"exclude": [
 		"playwright.config.ts"

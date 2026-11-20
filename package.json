@@ -8,7 +8,9 @@
 	"scripts": {
 		"build": "vite --mode production build",
 		"dev": "vite --mode development build",
-		"lint": "eslint .",
+		"l10n:build": "node scripts/l10n.ts build",
+		"l10n:check": "node scripts/l10n.ts check",
+		"lint": "eslint . && npm run l10n:check",
 		"lint:fix": "eslint . --fix",
 		"stylelint": "stylelint 'src/**/*.{css,scss,vue}'",
 		"test": "vitest run",

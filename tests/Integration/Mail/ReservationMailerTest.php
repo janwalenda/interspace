@@ -24,6 +24,7 @@ use OCA\Interspace\Service\ScheduleService;
 use OCA\Interspace\Service\SeriesSnapshot;
 use OCA\Interspace\Tests\Integration\DatabaseTestCase;
 use OCA\Interspace\Tests\Integration\TestUsers;
+use OCP\Config\IUserConfig;
 use OCP\IDateTimeFormatter;
 use OCP\IURLGenerator;
 use OCP\IUser;
@@ -164,6 +165,23 @@ final class ReservationMailerTest extends DatabaseTestCase {
 			self::$testUsers->email('alice') . ': Reservation rejected: Board meeting',
 		], $this->mailer->summary());
 		self::assertStringContainsString('Board meeting has priority', $this->mailer->sent[1]->text());
+	}
+
+	public function testMailsAreWrittenInEachRecipientsLanguage(): void {
+		$config = Server::get(IUserConfig::class);
+		$config->setValueString(self::$bob->getUID(), 'core', 'lang', 'de');
+		try {
+			$this->notifications->created($this->book(['participants' => [self::$bob->getUID()], 'recurrence' => ['type' => 'daily', 'count' => 3]]), self::$alice->getUID());
+		} finally {
+			$config->deleteUserConfig(self::$bob->getUID(), 'core', 'lang');
+		}
+
+		self::assertSame([
+			self::$testUsers->email('alice') . ': Reservation confirmed: Board meeting',
+			self::$testUsers->email('bob') . ': Einladung: Board meeting',
+		], $this->mailer->summary());
+		self::assertStringContainsString('(und 2 weitere Termine)', $this->mailer->sent[1]->text());
+		self::assertStringContainsString('hat dich zu einer Reservierung eingeladen.', $this->mailer->sent[1]->text());
 	}
 
 	public function testUsersCanOptOutPerMailType(): void {

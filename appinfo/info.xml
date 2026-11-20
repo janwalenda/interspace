@@ -8,6 +8,7 @@
 	<id>interspace</id>
 	<name>Interspace</name>
 	<summary>Book rooms, equipment and other shared resources</summary>
+	<summary lang="de">Räume, Geräte und andere gemeinsame Ressourcen buchen</summary>
 	<description><![CDATA[Interspace is a resource booking app for Nextcloud, inspired by LibreBooking.
 
 * Resources with booking rules (duration, notice, buffers, approval)
@@ -15,6 +16,14 @@
 * Recurring reservations with conflict detection
 * Permissions based on Nextcloud users and groups
 * Email notifications through the Nextcloud mailer
+]]></description>
+	<description lang="de"><![CDATA[Interspace ist eine App zum Buchen von Ressourcen in Nextcloud, inspiriert von LibreBooking.
+
+* Ressourcen mit Buchungsregeln (Dauer, Vorlauf, Puffer, Freigabe)
+* Zeitpläne mit Zeitfenstern
+* Wiederkehrende Reservierungen mit Konfliktprüfung
+* Berechtigungen über Nextcloud-Benutzer und -Gruppen
+* E-Mail-Benachrichtigungen über den Nextcloud-Mailer
 ]]></description>
 	<version>0.1.10</version>
 	<licence>agpl</licence>

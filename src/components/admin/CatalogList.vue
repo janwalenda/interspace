@@ -12,7 +12,7 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
-import { ApiError } from '../../api/client.ts'
+import { failureText } from '../../api/messages.ts'
 import { useAdminStore } from '../../stores/admin.ts'
 
 interface Entry {
@@ -85,7 +85,7 @@ async function save(): Promise<void> {
 		}
 		editing.value = null
 	} catch (caught) {
-		error.value = caught instanceof ApiError ? caught.body?.errors?.[0]?.message ?? caught.message : t('interspace', 'Could not save')
+		error.value = failureText(caught, t('interspace', 'Could not save'))
 	} finally {
 		saving.value = false
 	}
@@ -110,7 +110,7 @@ async function remove(entry: Entry): Promise<void> {
 	try {
 		await (props.kind === 'type' ? admin.deleteType(entry.id) : admin.deleteGroup(entry.id))
 	} catch (caught) {
-		showError(caught instanceof ApiError ? caught.message : t('interspace', 'Could not delete {name}', { name: entry.name }))
+		showError(failureText(caught, t('interspace', 'Could not delete {name}', { name: entry.name })))
 	}
 }
 </script>
