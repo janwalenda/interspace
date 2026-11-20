@@ -41,6 +41,14 @@ test('shows the administration and opens the editors', async ({ page }) => {
 	await page.screenshot({ path: 'test-results/admin-resource-editor.png' })
 	await resource.getByRole('button', { name: 'Cancel' }).click()
 	await expect(resource).toBeHidden()
+
+	await page.getByRole('button', { name: 'Add blackout' }).click()
+	const blackout = page.getByRole('dialog', { name: 'New blackout' })
+	await expect(blackout.getByText('Repeat', { exact: true })).toBeVisible()
+	await settled(blackout)
+	await page.screenshot({ path: 'test-results/admin-blackout-editor.png' })
+	await blackout.getByRole('button', { name: 'Cancel' }).click()
+	await expect(blackout).toBeHidden()
 })
 
 test('creates and deletes a resource type', async ({ page }) => {

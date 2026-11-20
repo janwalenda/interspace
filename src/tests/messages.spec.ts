@@ -60,6 +60,7 @@ describe('server messages', () => {
 			.toBe('Room A allows at most 1 participant')
 		expect(violationText(violation({ code: 'not_permitted', resourceId: 99 }), resources, 'Europe/Berlin')).toBe('You may not book The resource')
 		expect(violationText(violation({ code: 'something_new' }), resources, 'Europe/Berlin')).toBe('English')
+		expect(violationText(violation({ code: 'blackout', parameters: { title: 'Maintenance' } }), resources, 'Europe/Berlin')).toBe('Room A is not available: Maintenance')
 
 		const dated = violationText(violation({ code: 'in_past', start: '2027-01-11T09:00:00+00:00' }), resources, 'Europe/Berlin')
 		expect(dated).toMatch(/^The reservation starts in the past \(on .*2027.*10:00.*\)$/)
@@ -67,6 +68,7 @@ describe('server messages', () => {
 
 	it.each([
 		['conflict', 'Room A is already booked at this time'],
+		['blackout', 'Room A is not available: '],
 		['multi_day_not_allowed', 'Room A cannot be booked across several days'],
 		['resource_unavailable', 'Room A cannot be booked at the moment'],
 		['slot_not_bookable', 'Room A cannot be booked during this time'],

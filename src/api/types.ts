@@ -199,3 +199,48 @@ export interface AdminGroups {
 export interface Settings {
 	pendingBlocksSlots: boolean
 }
+
+export type BlackoutConflictMode = 'keep' | 'cancel'
+
+export interface Blackout {
+	id: number
+	title: string
+	scheduleId: number
+	resourceIds: number[]
+	start: string
+	end: string
+	recurrence: Record<string, unknown> | null
+	occurrences: number
+}
+
+export interface BlackoutPeriod {
+	blackoutId: number
+	title: string
+	resourceIds: number[]
+	start: string
+	end: string
+}
+
+export interface BlackoutConflict {
+	reservationId: number
+	seriesId: number
+	title: string
+	owner: string
+	start: string
+	end: string
+	resourceIds: number[]
+}
+
+export interface BlackoutResult {
+	blackout: Blackout
+	cancelled: BlackoutConflict[]
+	kept: BlackoutConflict[]
+}
+
+export interface BlackoutInput {
+	resourceIds: number[]
+	title: string
+	start: string
+	end: string
+	recurrence: RecurrenceInput | null
+}

@@ -5,12 +5,11 @@
 <script setup lang="ts">
 import type { NcSelectUsersModel } from '@nextcloud/vue/components/NcSelectUsers'
 import type { ChangeScope, Reservation, Resource, RuleViolation, Schedule } from '../api/types.ts'
-import type { RepeatType, ReservationForm } from '../reservation/form.ts'
+import type { ReservationForm } from '../reservation/form.ts'
 
-import { getDayNamesShort, getFirstDay, t } from '@nextcloud/l10n'
+import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNative'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
@@ -19,6 +18,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSelectUsers from '@nextcloud/vue/components/NcSelectUsers'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import RepeatFields from './RepeatFields.vue'
 import ScopePicker from './ScopePicker.vue'
 import { api, ApiError } from '../api/client.ts'
 import { failureText, violationText } from '../api/messages.ts'
@@ -86,30 +86,6 @@ const selectedParticipants = computed<UserOption[]>({
 	},
 })
 
-const repeatOptions = computed<{ id: RepeatType, label: string }[]>(() => [
-	{ id: 'none', label: t('interspace', 'Does not repeat') },
-	{ id: 'daily', label: t('interspace', 'Daily') },
-	{ id: 'weekly', label: t('interspace', 'Weekly') },
-	{ id: 'monthly_by_day', label: t('interspace', 'Monthly on the same day') },
-	{ id: 'monthly_by_weekday', label: t('interspace', 'Monthly on the same weekday') },
-	{ id: 'yearly', label: t('interspace', 'Yearly') },
-])
-const selectedRepeat = computed({
-	get: () => repeatOptions.value.find((option) => option.id === form.value.repeat.type) ?? repeatOptions.value[0],
-	set: (option) => {
-		form.value.repeat.type = option?.id ?? 'none'
-	},
-})
-const weekdays = computed(() => {
-	const names = getDayNamesShort()
-	// ISO weekdays starting with the user's first day of the week (getFirstDay: 0 = Sunday).
-	const first = getFirstDay() === 0 ? 7 : getFirstDay()
-	return Array.from({ length: 7 }, (_, index) => {
-		const iso = ((first - 1 + index) % 7) + 1
-		return { iso, label: names[iso % 7] ?? String(iso) }
-	})
-})
-
 /**
  * @param id Nextcloud user ID
  * @param displayName name to show
@@ -160,15 +136,6 @@ function setStart(date: Date | null): void {
 function setEnd(date: Date | null): void {
 	if (date !== null) {
 		form.value.end = dateToWall(date)
-	}
-}
-
-/**
- * @param date the last day of the repetition from the picker
- */
-function setUntil(date: Date | null): void {
-	if (date !== null) {
-		form.value.repeat.until = dateToWall(date).slice(0, 10)
 	}
 }
 
@@ -279,66 +246,7 @@ async function save(): Promise<void> {
 				{{ errors.start ?? errors.end }}
 			</p>
 
-			<fieldset class="reservation-dialog__group">
-				<legend>{{ t('interspace', 'Repeat') }}</legend>
-				<NcSelect
-					v-model="selectedRepeat"
-					:options="repeatOptions"
-					:inputLabel="t('interspace', 'Repetition')"
-					:clearable="false" />
-				<template v-if="form.repeat.type !== 'none'">
-					<NcTextField
-						v-model.number="form.repeat.interval"
-						type="number"
-						min="1"
-						:label="t('interspace', 'Every (interval)')" />
-					<div
-						v-if="form.repeat.type === 'weekly'"
-						class="reservation-dialog__weekdays"
-						role="group"
-						:aria-label="t('interspace', 'Weekdays')">
-						<NcCheckboxRadioSwitch
-							v-for="day in weekdays"
-							:key="day.iso"
-							v-model="form.repeat.weekdays"
-							:value="day.iso"
-							type="checkbox">
-							{{ day.label }}
-						</NcCheckboxRadioSwitch>
-					</div>
-					<div class="reservation-dialog__row">
-						<NcCheckboxRadioSwitch
-							v-model="form.repeat.end"
-							value="count"
-							type="radio"
-							name="repeat-end">
-							{{ t('interspace', 'After a number of times') }}
-						</NcCheckboxRadioSwitch>
-						<NcCheckboxRadioSwitch
-							v-model="form.repeat.end"
-							value="until"
-							type="radio"
-							name="repeat-end">
-							{{ t('interspace', 'Until a date') }}
-						</NcCheckboxRadioSwitch>
-					</div>
-					<NcTextField
-						v-if="form.repeat.end === 'count'"
-						v-model.number="form.repeat.count"
-						type="number"
-						min="1"
-						:label="t('interspace', 'Number of occurrences')" />
-					<NcDateTimePickerNative
-						v-else
-						:modelValue="wallToDate(`${form.repeat.until}T00:00`)"
-						type="date"
-						:label="t('interspace', 'Last day')"
-						@update:modelValue="setUntil" />
-				</template>
-				<p v-if="errors.recurrence" class="reservation-dialog__error">
-					{{ errors.recurrence }}
-				</p>
-			</fieldset>
+			<RepeatFields v-model="form.repeat" :error="errors.recurrence" />
 
 			<NcTextArea
 				v-model="form.description"
@@ -411,21 +319,6 @@ async function save(): Promise<void> {
 	flex: 1 1 calc(var(--default-grid-baseline) * 50);
 }
 
-.reservation-dialog__group {
-	display: flex;
-	flex-direction: column;
-	gap: calc(var(--default-grid-baseline) * 2);
-	margin: 0;
-	padding: 0;
-	border: none;
-}
-
-.reservation-dialog__group legend {
-	margin-block-end: var(--default-grid-baseline);
-	font-weight: bold;
-}
-
-.reservation-dialog__weekdays,
 .reservation-dialog__chips {
 	display: flex;
 	flex-wrap: wrap;

@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
-import type { Resource, ScheduleDetails } from '../../api/types.ts'
+import type { Blackout, BlackoutResult, Resource, ScheduleDetails } from '../../api/types.ts'
 
 import { mdiCalendarClock, mdiDelete, mdiPencil, mdiPlus } from '@mdi/js'
 import { showConfirmation, showError, showSuccess } from '@nextcloud/dialogs'
@@ -15,6 +15,7 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
+import BlackoutEditor from './BlackoutEditor.vue'
 import CatalogList from './CatalogList.vue'
 import GroupPicker from './GroupPicker.vue'
 import ResourceEditor from './ResourceEditor.vue'
@@ -23,11 +24,40 @@ import { minutesToTime } from '../../admin/forms.ts'
 import { ApiError } from '../../api/client.ts'
 import { failureText } from '../../api/messages.ts'
 import { useAdminStore } from '../../stores/admin.ts'
+import { formatDateTimeRange } from '../../utils/dates.ts'
 
 const admin = useAdminStore()
 const forbidden = ref(false)
 const scheduleEditor = ref<{ schedule?: ScheduleDetails } | null>(null)
 const resourceEditor = ref<{ resource?: Resource, scheduleId?: number } | null>(null)
+const blackoutEditor = ref<{ blackout?: Blackout } | null>(null)
+
+/**
+ * Where and when a blackout applies.
+ *
+ * @param blackout the blackout
+ */
+function blackoutDetails(blackout: Blackout): string {
+	const timeZone = admin.schedules.find((schedule) => schedule.id === blackout.scheduleId)?.timezone ?? 'UTC'
+	const names = blackout.resourceIds.map((id) => admin.resources.find((resource) => resource.id === id)?.name ?? String(id)).join(', ')
+	const when = formatDateTimeRange(blackout.start, blackout.end, timeZone)
+	return blackout.occurrences > 1
+		? n('interspace', '{resources}, {when} and %n more time', '{resources}, {when} and %n more times', blackout.occurrences - 1, { resources: names, when })
+		: t('interspace', '{resources}, {when}', { resources: names, when })
+}
+
+/**
+ * Show the saved blackout and what happened to the reservations it covers.
+ *
+ * @param result the server's answer
+ */
+function blackoutSaved(result: BlackoutResult): void {
+	admin.blackoutSaved(result.blackout)
+	blackoutEditor.value = null
+	showSuccess(result.cancelled.length > 0
+		? n('interspace', 'Blackout saved, %n reservation cancelled', 'Blackout saved, %n reservations cancelled', result.cancelled.length)
+		: t('interspace', 'Blackout saved'))
+}
 
 onMounted(async () => {
 	try {
@@ -200,6 +230,41 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 				</div>
 			</NcSettingsSection>
 
+			<NcSettingsSection
+				:name="t('interspace', 'Blackouts')"
+				:description="t('interspace', 'Times in which resources cannot be booked, e.g. for maintenance or holidays.')">
+				<p v-if="admin.blackouts.length === 0" class="interspace-admin__detail interspace-admin__empty">
+					{{ t('interspace', 'No blackouts yet.') }}
+				</p>
+				<ul v-else class="interspace-admin__list">
+					<li v-for="blackout in admin.blackouts" :key="blackout.id" class="interspace-admin__item">
+						<span class="interspace-admin__name">
+							{{ blackout.title }}
+							<span class="interspace-admin__detail">{{ blackoutDetails(blackout) }}</span>
+						</span>
+						<NcButton variant="tertiary" :aria-label="t('interspace', 'Edit {name}', { name: blackout.title })" @click="blackoutEditor = { blackout }">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiPencil" />
+							</template>
+						</NcButton>
+						<NcButton
+							variant="tertiary"
+							:aria-label="t('interspace', 'Delete {name}', { name: blackout.title })"
+							@click="confirmDelete(blackout.title, t('interspace', 'The resources can be booked again at these times.'), () => admin.deleteBlackout(blackout.id))">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiDelete" />
+							</template>
+						</NcButton>
+					</li>
+				</ul>
+				<NcButton variant="secondary" :disabled="admin.schedules.length === 0" @click="blackoutEditor = {}">
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiPlus" />
+					</template>
+					{{ t('interspace', 'Add blackout') }}
+				</NcButton>
+			</NcSettingsSection>
+
 			<NcSettingsSection :name="t('interspace', 'Resource types')" :description="t('interspace', 'Types such as room or vehicle help users to find resources.')">
 				<CatalogList kind="type" />
 			</NcSettingsSection>
@@ -211,6 +276,11 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 
 		<ScheduleEditor v-if="scheduleEditor" v-bind="scheduleEditor" @close="scheduleEditor = null" />
 		<ResourceEditor v-if="resourceEditor" v-bind="resourceEditor" @close="resourceEditor = null" />
+		<BlackoutEditor
+			v-if="blackoutEditor"
+			v-bind="blackoutEditor"
+			@saved="blackoutSaved"
+			@close="blackoutEditor = null" />
 	</div>
 </template>
 
@@ -248,6 +318,10 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 
 .interspace-admin__hint {
 	margin: calc(var(--default-grid-baseline) * -2) 0 0;
+}
+
+.interspace-admin__empty {
+	margin: 0 0 calc(var(--default-grid-baseline) * 2);
 }
 
 .interspace-admin__swatch {

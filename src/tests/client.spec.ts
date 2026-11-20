@@ -37,11 +37,13 @@ describe('API client', () => {
 		await api.updateReservation(5, 'all', input)
 		await api.rejectReservation(5, null)
 		await api.searchUsers('ali')
+		await api.createBlackout({ ...input, recurrence: null }, 'cancel')
 
 		expect(axios.request.mock.calls.map(([config]) => [config.method, config.url, config.data, config.params])).toEqual([
 			['put', '/ocs/v2.php/apps/interspace/api/v1/reservations/5', { ...input, scope: 'all' }, undefined],
 			['post', '/ocs/v2.php/apps/interspace/api/v1/reservations/5/reject', { reason: null }, undefined],
 			['get', '/ocs/v2.php/core/autocomplete/get', undefined, { search: 'ali', itemType: 'interspace', itemId: '', shareTypes: [0], limit: 10 }],
+			['post', '/ocs/v2.php/apps/interspace/api/v1/blackouts', { ...input, recurrence: null, conflicts: 'cancel' }, undefined],
 		])
 	})
 

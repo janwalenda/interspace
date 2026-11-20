@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
-import type { GeneratedSlot, Occupancy, Resource, Schedule } from '../api/types.ts'
+import type { BlackoutPeriod, GeneratedSlot, Occupancy, Resource, Schedule } from '../api/types.ts'
 
 import { mdiChevronLeft, mdiChevronRight } from '@mdi/js'
 import { showError } from '@nextcloud/dialogs'
@@ -34,10 +34,11 @@ const emit = defineEmits<{
 const firstDay = ref(initialFirstDay())
 const slots = ref<GeneratedSlot[]>([])
 const occupancy = ref<Occupancy[]>([])
+const blackouts = ref<BlackoutPeriod[]>([])
 const loading = ref(false)
 
 const days = computed(() => props.schedule.daysVisible)
-const grids = computed(() => buildDayGrids(slots.value, props.resources, occupancy.value, Date.now()))
+const grids = computed(() => buildDayGrids(slots.value, props.resources, occupancy.value, Date.now(), blackouts.value))
 const pickerDate = computed({
 	get: () => new Date(`${firstDay.value}T12:00:00Z`),
 	set: (date: Date) => {
@@ -81,9 +82,12 @@ async function load(): Promise<void> {
 		slots.value = await api.slots(props.schedule.id, firstDay.value, days.value)
 		const first = slots.value[0]
 		const last = slots.value.at(-1)
-		occupancy.value = first && last && props.resources.length > 0
-			? await api.occupancy(props.resources.map((resource) => resource.id), first.start, last.end)
-			: []
+		const ids = props.resources.map((resource) => resource.id)
+		const [occupied, blocked] = first && last && ids.length > 0
+			? await Promise.all([api.occupancy(ids, first.start, last.end), api.blackoutPeriods(ids, first.start, last.end)])
+			: [[], []]
+		occupancy.value = occupied
+		blackouts.value = blocked
 	} catch (error) {
 		showError(t('interspace', 'Could not load the schedule'))
 		throw error
