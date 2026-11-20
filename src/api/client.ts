@@ -3,15 +3,16 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { ApiErrorBody, ChangeScope, GeneratedSlot, Me, Occupancy, Reservation, ReservationInput, Resource, Schedule, ScheduleDetails, UserSuggestion } from './types.ts'
+import type { AdminGroups, AdminScope, ApiErrorBody, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion } from './types.ts'
 
 import axios, { isAxiosError } from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 
 const BASE = '/apps/interspace/api/v1'
-const USER_SEARCH_LIMIT = 10
-/** Share type of Nextcloud users in the autocomplete API. */
+const SEARCH_LIMIT = 10
+/** Share types of Nextcloud users and groups in the autocomplete API. */
 const SHARE_TYPE_USER = 0
+const SHARE_TYPE_GROUP = 1
 
 interface OcsEnvelope<T> {
 	ocs: { data: T }
@@ -89,9 +90,42 @@ export const api = {
 	deleteReservation: (id: number, scope: ChangeScope) => request<void>('delete', `/reservations/${id}`, { params: { scope } }),
 	approveReservation: (id: number) => request<Reservation>('post', `/reservations/${id}/approve`),
 	rejectReservation: (id: number, reason: string | null) => request<Reservation>('post', `/reservations/${id}/reject`, { data: { reason } }),
-	searchUsers: (search: string) => ocs<UserSuggestion[]>('get', generateOcsUrl('/core/autocomplete/get'), {
-		params: { search, itemType: 'interspace', itemId: '', shareTypes: [SHARE_TYPE_USER], limit: USER_SEARCH_LIMIT },
-	}),
+	searchUsers: (search: string) => autocomplete(search, SHARE_TYPE_USER),
+	searchGroups: (search: string) => autocomplete(search, SHARE_TYPE_GROUP),
+
+	// Administration
+	createSchedule: (input: ScheduleInput) => request<ScheduleDetails>('post', '/schedules', { data: input }),
+	updateSchedule: (id: number, input: ScheduleInput) => request<ScheduleDetails>('put', `/schedules/${id}`, { data: input }),
+	deleteSchedule: (id: number) => request<void>('delete', `/schedules/${id}`),
+	createResource: (input: ResourceInput) => request<Resource>('post', '/resources', { data: input }),
+	updateResource: (id: number, input: ResourceInput) => request<Resource>('put', `/resources/${id}`, { data: input }),
+	deleteResource: (id: number) => request<void>('delete', `/resources/${id}`),
+	permissions: (resourceId: number) => request<Permission[]>('get', `/resources/${resourceId}/permissions`),
+	setPermissions: (resourceId: number, permissions: Permission[]) => request<Permission[]>('put', `/resources/${resourceId}/permissions`, { data: { permissions } }),
+	resourceTypes: () => request<ResourceType[]>('get', '/resource-types'),
+	createResourceType: (name: string, description: string | null) => request<ResourceType>('post', '/resource-types', { data: { name, description } }),
+	updateResourceType: (id: number, name: string, description: string | null) => request<ResourceType>('put', `/resource-types/${id}`, { data: { name, description } }),
+	deleteResourceType: (id: number) => request<void>('delete', `/resource-types/${id}`),
+	resourceGroups: () => request<ResourceGroup[]>('get', '/resource-groups'),
+	createResourceGroup: (name: string, parentId: number | null) => request<ResourceGroup>('post', '/resource-groups', { data: { name, parentId } }),
+	updateResourceGroup: (id: number, name: string, parentId: number | null) => request<ResourceGroup>('put', `/resource-groups/${id}`, { data: { name, parentId } }),
+	deleteResourceGroup: (id: number) => request<void>('delete', `/resource-groups/${id}`),
+	adminGroups: (scope: AdminScope, scopeId: number | null = null) => request<AdminGroups>('get', `/admins/${scope}`, { params: scopeId === null ? {} : { scopeId } }),
+	setAdminGroups: (scope: AdminScope, scopeId: number | null, groups: string[]) => request<AdminGroups>('put', `/admins/${scope}`, { data: scopeId === null ? { groups } : { groups, scopeId } }),
+	settings: () => request<Settings>('get', '/settings'),
+	updateSettings: (settings: Settings) => request<Settings>('put', '/settings', { data: settings }),
+}
+
+/**
+ * Search Nextcloud users or groups through the sharing autocomplete.
+ *
+ * @param search what the user typed
+ * @param shareType SHARE_TYPE_USER or SHARE_TYPE_GROUP
+ */
+function autocomplete(search: string, shareType: number): Promise<UserSuggestion[]> {
+	return ocs<UserSuggestion[]>('get', generateOcsUrl('/core/autocomplete/get'), {
+		params: { search, itemType: 'interspace', itemId: '', shareTypes: [shareType], limit: SEARCH_LIMIT },
+	})
 }
 
 export type Api = typeof api

@@ -156,3 +156,46 @@ export interface ApiErrorBody {
 	errors?: ValidationError[]
 	violations?: RuleViolation[]
 }
+
+export interface ScheduleInput {
+	name: string
+	description: string | null
+	timezone: string
+	weekStart: number
+	daysVisible: number
+	slots: Slot[]
+}
+
+export type ResourceInput = Omit<Resource, 'id' | 'access' | 'isAdmin'>
+
+export type PrincipalType = 'user' | 'group'
+
+export interface Permission {
+	type: PrincipalType
+	id: string
+	level: AccessLevel
+}
+
+export interface ResourceType {
+	id: number
+	name: string
+	description: string | null
+}
+
+export interface ResourceGroup {
+	id: number
+	name: string
+	parentId: number | null
+}
+
+export type AdminScope = 'app' | 'schedule' | 'resource'
+
+export interface AdminGroups {
+	scope: AdminScope
+	scopeId: number | null
+	groups: string[]
+}
+
+export interface Settings {
+	pendingBlocksSlots: boolean
+}
