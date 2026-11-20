@@ -21,6 +21,7 @@ import NcTimezonePicker from '@nextcloud/vue/components/NcTimezonePicker'
 import GroupPicker from './GroupPicker.vue'
 import { generateSlots, MINUTES_PER_DAY, newSchedule, scheduleInputOf, sortSlots } from '../../admin/forms.ts'
 import { api, ApiError } from '../../api/client.ts'
+import { failureText } from '../../api/messages.ts'
 import { fieldErrors } from '../../reservation/form.ts'
 import { useAdminStore } from '../../stores/admin.ts'
 
@@ -150,7 +151,7 @@ async function save(): Promise<void> {
 		if (error instanceof ApiError && (error.body?.errors?.length ?? 0) > 0) {
 			errors.value = fieldErrors(error.body)
 		} else {
-			failure.value = error instanceof ApiError ? error.message : t('interspace', 'Could not save the schedule')
+			failure.value = failureText(error, t('interspace', 'Could not save the schedule'))
 		}
 	} finally {
 		saving.value = false

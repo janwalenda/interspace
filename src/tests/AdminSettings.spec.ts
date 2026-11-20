@@ -139,7 +139,7 @@ describe('AdminSettings', () => {
 		dialogs.showConfirmation.mockResolvedValueOnce(true)
 		api.deleteSchedule.mockRejectedValue(new ApiError('The schedule still has resources', 409, { message: 'The schedule still has resources' }))
 		await clickLabelled(page, 'Delete Main building')
-		expect(dialogs.showError).toHaveBeenCalledWith('The schedule still has resources')
+		expect(dialogs.showError).toHaveBeenCalledWith('Could not delete Main building')
 		expect(page.text()).toContain('Main building')
 	})
 

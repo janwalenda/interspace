@@ -19,6 +19,7 @@ import GroupPicker from './GroupPicker.vue'
 import PermissionEditor from './PermissionEditor.vue'
 import { cleanResource, newResource, resourceInputOf } from '../../admin/forms.ts'
 import { api, ApiError } from '../../api/client.ts'
+import { failureText } from '../../api/messages.ts'
 import { fieldErrors } from '../../reservation/form.ts'
 import { useAdminStore } from '../../stores/admin.ts'
 
@@ -133,7 +134,7 @@ async function save(): Promise<void> {
 		if (error instanceof ApiError && (error.body?.errors?.length ?? 0) > 0) {
 			errors.value = fieldErrors(error.body)
 		} else {
-			failure.value = error instanceof ApiError ? error.message : t('interspace', 'Could not save the resource')
+			failure.value = failureText(error, t('interspace', 'Could not save the resource'))
 		}
 	} finally {
 		saving.value = false

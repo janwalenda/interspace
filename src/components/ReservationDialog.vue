@@ -21,6 +21,7 @@ import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import ScopePicker from './ScopePicker.vue'
 import { api, ApiError } from '../api/client.ts'
+import { failureText, violationText } from '../api/messages.ts'
 import { fieldErrors, formOf, isEmail, newForm, toInput } from '../reservation/form.ts'
 import { dateToWall, wallToDate } from '../utils/dates.ts'
 
@@ -214,7 +215,7 @@ async function save(): Promise<void> {
 		} else if (error instanceof ApiError && (error.body?.violations?.length ?? 0) > 0) {
 			violations.value = error.body?.violations ?? []
 		} else {
-			failure.value = error instanceof ApiError ? error.message : t('interspace', 'Could not save the reservation')
+			failure.value = failureText(error, t('interspace', 'Could not save the reservation'))
 		}
 	} finally {
 		saving.value = false
@@ -234,7 +235,7 @@ async function save(): Promise<void> {
 			<NcNoteCard v-if="violations.length > 0" type="error" :heading="t('interspace', 'This booking is not possible')">
 				<ul class="reservation-dialog__violations">
 					<li v-for="(violation, index) in violations" :key="index">
-						{{ violation.message }}
+						{{ violationText(violation, resources, schedule.timezone) }}
 					</li>
 				</ul>
 			</NcNoteCard>

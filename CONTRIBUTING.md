@@ -49,6 +49,15 @@ lib/
 - Use `@nextcloud/vue` components and `@nextcloud/l10n` for every user-facing string.
 - Accessible by default: keyboard operable, labelled controls.
 
+## Translations
+
+- Every visible text goes through `t('interspace', …)` / `n('interspace', …)` in the frontend and `IL10N::t()` / `n()` in PHP.
+  ESLint (`vue/no-bare-strings-in-template`) rejects bare texts in templates.
+- Server errors are shown via their stable `code` (`src/api/messages.ts`), never by their English `message`.
+- German ships in `l10n/de.json` (informal "du") and `l10n/de_DE.json` (formal "Sie"). After changing texts, update both
+  files and run `npm run l10n:build`; `npm run l10n:check` (part of `npm run lint` and the Vitest suite) fails on
+  missing, left over or placeholder-mismatched entries.
+
 ## Tests
 
 No new logic is merged without tests.

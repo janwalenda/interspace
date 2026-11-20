@@ -62,7 +62,7 @@ describe('reservation form', () => {
 				{ field: 'guests.0.email', code: 'invalid_email', message: 'A valid email address is required' },
 				{ field: 'guests.1.email', code: 'invalid_email', message: 'Second message' },
 			],
-		})).toEqual({ title: 'A title is required', guests: 'A valid email address is required' })
+		})).toEqual({ title: 'This field is required', guests: 'Enter a valid email address' })
 		expect(fieldErrors(null)).toEqual({})
 	})
 

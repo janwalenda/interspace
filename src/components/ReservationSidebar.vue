@@ -21,6 +21,7 @@ import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcUserBubble from '@nextcloud/vue/components/NcUserBubble'
 import ScopePicker from './ScopePicker.vue'
 import { api, ApiError } from '../api/client.ts'
+import { failureText } from '../api/messages.ts'
 import { formatDateTimeRange } from '../utils/dates.ts'
 
 const props = defineProps<{
@@ -76,7 +77,7 @@ async function act(change: () => Promise<unknown>, success: string, failure: str
 		showSuccess(success)
 		emit('changed')
 	} catch (error) {
-		showError(error instanceof ApiError && error.body?.message ? error.body.message : failure)
+		showError(failureText(error, failure))
 	} finally {
 		busy.value = false
 		confirmingDelete.value = false

@@ -9,4 +9,14 @@ export default [
 	{
 		ignores: ['js/', 'css/', 'vendor/', 'coverage/', 'l10n/'],
 	},
+	{
+		// Every visible text goes through t() or n(), so it can be translated (see docs/development.md).
+		files: ['src/**/*.vue'],
+		rules: {
+			'vue/no-bare-strings-in-template': ['error', {
+				attributes: { '/.+/': ['title', 'aria-label', 'aria-placeholder', 'aria-description', 'placeholder', 'label', 'text', 'description', 'inputLabel', 'helperText', 'subname', 'message'] },
+				directives: ['v-text'],
+			}],
+		},
+	},
 ]

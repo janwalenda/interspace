@@ -7,7 +7,7 @@ import type { Resource, ScheduleDetails } from '../../api/types.ts'
 
 import { mdiCalendarClock, mdiDelete, mdiPencil, mdiPlus } from '@mdi/js'
 import { showConfirmation, showError, showSuccess } from '@nextcloud/dialogs'
-import { t } from '@nextcloud/l10n'
+import { n, t } from '@nextcloud/l10n'
 import { onMounted, ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
@@ -21,6 +21,7 @@ import ResourceEditor from './ResourceEditor.vue'
 import ScheduleEditor from './ScheduleEditor.vue'
 import { minutesToTime } from '../../admin/forms.ts'
 import { ApiError } from '../../api/client.ts'
+import { failureText } from '../../api/messages.ts'
 import { useAdminStore } from '../../stores/admin.ts'
 
 const admin = useAdminStore()
@@ -44,13 +45,14 @@ onMounted(async () => {
  * Store a change right away and confirm it.
  *
  * @param change the change to send
+ * @param failure message shown when the change fails
  */
-async function apply(change: () => Promise<unknown>): Promise<void> {
+async function apply(change: () => Promise<unknown>, failure: string = t('interspace', 'Could not save')): Promise<void> {
 	try {
 		await change()
 		showSuccess(t('interspace', 'Saved'))
 	} catch (error) {
-		showError(error instanceof ApiError ? error.message : t('interspace', 'Could not save'))
+		showError(failureText(error, failure))
 	}
 }
 
@@ -84,7 +86,7 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 		severity: 'warning',
 	}).catch(() => false)
 	if (confirmed) {
-		await apply(remove)
+		await apply(remove, t('interspace', 'Could not delete {name}', { name }))
 	}
 }
 </script>
@@ -113,8 +115,11 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 					</NcCheckboxRadioSwitch>
 					<GroupPicker
 						:modelValue="admin.appAdminGroups"
-						:label="t('interspace', 'Groups that administer Interspace (in addition to Nextcloud administrators)')"
+						:label="t('interspace', 'Groups that administer Interspace')"
 						@update:modelValue="(groups) => apply(() => admin.saveAdminGroups('app', null, groups))" />
+					<p class="interspace-admin__detail interspace-admin__hint">
+						{{ t('interspace', 'Nextcloud administrators can always administer Interspace.') }}
+					</p>
 				</div>
 			</NcSettingsSection>
 
@@ -126,7 +131,7 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 						<span class="interspace-admin__name">
 							{{ schedule.name }}
 							<span class="interspace-admin__detail">
-								{{ t('interspace', '{timezone}, {hours}, {count} resources', { timezone: schedule.timezone, hours: hours(schedule), count: admin.resourcesOf(schedule.id).length }) }}
+								{{ n('interspace', '{timezone}, {hours}, %n resource', '{timezone}, {hours}, %n resources', admin.resourcesOf(schedule.id).length, { timezone: schedule.timezone, hours: hours(schedule) }) }}
 							</span>
 						</span>
 						<NcButton variant="tertiary" :aria-label="t('interspace', 'Edit {name}', { name: schedule.name })" @click="scheduleEditor = { schedule }">
@@ -239,6 +244,10 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 .interspace-admin__detail {
 	margin-inline-start: calc(var(--default-grid-baseline) * 2);
 	color: var(--color-text-maxcontrast);
+}
+
+.interspace-admin__hint {
+	margin: calc(var(--default-grid-baseline) * -2) 0 0;
 }
 
 .interspace-admin__swatch {

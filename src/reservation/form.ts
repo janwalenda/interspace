@@ -5,6 +5,7 @@
 
 import type { ApiErrorBody, Guest, RecurrenceInput, RecurrenceType, Reservation, ReservationInput } from '../api/types.ts'
 
+import { errorText } from '../api/messages.ts'
 import { addDays, wallTime, zonedIso } from '../utils/dates.ts'
 
 export type RepeatType = 'none' | Exclude<RecurrenceType, 'custom'>
@@ -183,7 +184,7 @@ export function toInput(form: ReservationForm, timeZone: string): ReservationInp
 }
 
 /**
- * The first error message per form field, from a validation error response.
+ * The first error message per form field, in the user's language, from a validation error response.
  *
  * Nested API fields such as guests.0.email are reported on their top-level field.
  *
@@ -193,7 +194,7 @@ export function fieldErrors(body: ApiErrorBody | null): Record<string, string> {
 	const errors: Record<string, string> = {}
 	for (const error of body?.errors ?? []) {
 		const field = error.field.split('.')[0] ?? error.field
-		errors[field] ??= error.message
+		errors[field] ??= errorText(error)
 	}
 	return errors
 }

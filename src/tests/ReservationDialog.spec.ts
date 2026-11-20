@@ -131,7 +131,7 @@ describe('ReservationDialog', () => {
 		const dialog = await open({ slot: SLOT })
 		await submit()
 
-		expect(document.body.textContent).toContain('The interval must be between 1 and 99')
+		expect(document.body.textContent).toContain('Check the repetition: it needs an end and an interval between 1 and 99')
 		expect(dialog.emitted('saved')).toBeUndefined()
 	})
 

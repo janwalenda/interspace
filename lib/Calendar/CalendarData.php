@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\Calendar;
 
+use OCA\Interspace\AppInfo\Application;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Db\ParticipantMapper;
 use OCA\Interspace\Db\Reservation;
@@ -20,6 +21,7 @@ use OCA\Interspace\Service\ReservationService;
 use OCA\Interspace\Service\SeriesSnapshot;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IUser;
+use OCP\L10N\IFactory;
 
 /**
  * Reservations as calendar content, shared by iCalendar feeds and Nextcloud's calendar integration.
@@ -29,6 +31,7 @@ use OCP\IUser;
 final class CalendarData {
 	public const PAST_DAYS = 30;
 	public const FUTURE_DAYS = 365;
+	/** Title of reservations whose details are hidden, translated into the viewer's language */
 	public const ANONYMOUS_TITLE = 'Reserved';
 	private const SECONDS_PER_DAY = 86_400;
 
@@ -42,6 +45,7 @@ final class CalendarData {
 		private readonly BookableResourceMapper $resources,
 		private readonly ReservationService $reservationService,
 		private readonly ITimeFactory $time,
+		private readonly IFactory $l10nFactory,
 	) {
 	}
 
@@ -90,7 +94,7 @@ final class CalendarData {
 		foreach (array_keys($seriesIds) as $seriesId) {
 			$snapshot = $this->withinWindow($this->reservationService->snapshot($seriesId), $from, $to);
 			$visible = $viewer !== null && $this->reservationService->canSeeDetails($viewer, $snapshot);
-			$snapshots[] = $visible ? $snapshot : $this->anonymized($snapshot);
+			$snapshots[] = $visible ? $snapshot : $this->anonymized($snapshot, $viewer);
 		}
 		return $snapshots;
 	}
@@ -122,13 +126,15 @@ final class CalendarData {
 	/**
 	 * A copy without title, description and people; the stored series is not changed.
 	 */
-	private function anonymized(SeriesSnapshot $snapshot): SeriesSnapshot {
+	private function anonymized(SeriesSnapshot $snapshot, ?IUser $viewer): SeriesSnapshot {
 		$original = $snapshot->series;
 		$copy = new ReservationSeries();
 		$copy->setId($original->getId());
 		$copy->setReference($original->getReference());
 		$copy->setOwnerUid('');
-		$copy->setTitle(self::ANONYMOUS_TITLE);
+		$l = $this->l10nFactory->get(Application::APP_ID, $this->l10nFactory->getUserLanguage($viewer));
+		// Keep in sync with ANONYMOUS_TITLE; the literal lets the translation check find the text.
+		$copy->setTitle($l->t('Reserved'));
 		$copy->setDescription(null);
 		$copy->setReservationStatus($original->getReservationStatus());
 		$copy->setUpdatedAt($original->getUpdatedAt());

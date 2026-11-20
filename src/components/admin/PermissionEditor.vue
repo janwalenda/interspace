@@ -117,7 +117,6 @@ function remove(index: number): void {
 			:loading="searching"
 			:filterable="false"
 			:inputLabel="t('interspace', 'Add a person or group')"
-			label="label"
 			@search="search"
 			@update:modelValue="add" />
 	</div>

@@ -109,7 +109,7 @@ describe('ReservationSidebar', () => {
 		await buttonOf(wrapper, 'Approve').trigger('click')
 		await flushPromises()
 		expect(api.approveReservation).toHaveBeenCalledWith(100)
-		expect(dialogs.showError).toHaveBeenCalledWith('Already decided')
+		expect(dialogs.showError).toHaveBeenCalledWith('Could not approve the reservation')
 
 		await buttonOf(wrapper, 'Reject').trigger('click')
 		await flushPromises()

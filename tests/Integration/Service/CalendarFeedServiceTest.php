@@ -35,6 +35,7 @@ use OCA\Interspace\Tests\Integration\Fixtures;
 use OCA\Interspace\Tests\Integration\TestUsers;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataDownloadResponse;
+use OCP\Config\IUserConfig;
 use OCP\IUser;
 use OCP\Server;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -120,6 +121,20 @@ final class CalendarFeedServiceTest extends DatabaseTestCase {
 		self::assertStringNotContainsString('Cancelled', $feed);
 		self::assertSame(2, substr_count($feed, 'BEGIN:VEVENT'));
 		self::assertStringContainsString('X-WR-CALNAME:Board room', $feed);
+	}
+
+	public function testHiddenDetailsAreLabelledInTheFeedOwnersLanguage(): void {
+		$this->book(self::$bob, 'Confidential', '11:00', []);
+		$config = Server::get(IUserConfig::class);
+		$config->setValueString(self::$alice->getUID(), 'core', 'lang', 'de');
+		try {
+			$feed = $this->feeds->feed($this->token(self::$alice, CalendarTokenScope::Resource, $this->room->getId())->getToken());
+		} finally {
+			$config->deleteUserConfig(self::$alice->getUID(), 'core', 'lang');
+		}
+
+		self::assertStringContainsString('SUMMARY:Reserviert', $feed);
+		self::assertStringNotContainsString('Confidential', $feed);
 	}
 
 	public function testTokenLifecycle(): void {
