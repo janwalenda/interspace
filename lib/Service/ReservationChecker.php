@@ -10,16 +10,24 @@ declare(strict_types=1);
 namespace OCA\Interspace\Service;
 
 use DateTimeZone;
+use OCA\Interspace\Db\Accessory;
+use OCA\Interspace\Db\AccessoryBooking;
+use OCA\Interspace\Db\AccessoryMapper;
 use OCA\Interspace\Db\BlackoutMapper;
 use OCA\Interspace\Db\BlackoutTime;
 use OCA\Interspace\Db\BlackoutTimeMapper;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\ReservationMapper;
+use OCA\Interspace\Db\ResourceAccessoryMapper;
 use OCA\Interspace\Db\ResourceBooking;
+use OCA\Interspace\Db\SeriesAccessoryMapper;
 use OCA\Interspace\Domain\Recurrence\Occurrence;
 use OCA\Interspace\Domain\Schedule\SlotLayout;
+use OCA\Interspace\Domain\Validation\AccessoryBinding;
+use OCA\Interspace\Domain\Validation\ExistingAccessoryBooking;
 use OCA\Interspace\Domain\Validation\ExistingBlackout;
 use OCA\Interspace\Domain\Validation\ExistingBooking;
+use OCA\Interspace\Domain\Validation\RequestedAccessory;
 use OCA\Interspace\Domain\Validation\ReservationRequest;
 use OCA\Interspace\Domain\Validation\ReservationValidator;
 use OCA\Interspace\Domain\Validation\ResourceConstraints;
@@ -42,6 +50,9 @@ final class ReservationChecker {
 		private readonly ReservationMapper $reservations,
 		private readonly BlackoutTimeMapper $blackoutTimes,
 		private readonly BlackoutMapper $blackouts,
+		private readonly AccessoryMapper $accessories,
+		private readonly ResourceAccessoryMapper $accessoryBindings,
+		private readonly SeriesAccessoryMapper $seriesAccessories,
 		private readonly PermissionService $permissions,
 		private readonly SettingsService $settings,
 		private readonly ITimeFactory $time,
@@ -53,6 +64,7 @@ final class ReservationChecker {
 	 * @param non-empty-list<BookableResource> $resources all from the same schedule
 	 * @param non-empty-list<Occurrence> $occurrences
 	 * @param list<int> $replacedReservationIds occurrences that the change replaces; they do not conflict
+	 * @param array<int, int> $accessoryQuantities requested quantities keyed by accessory ID
 	 * @return list<RuleViolation>
 	 */
 	public function check(
@@ -63,6 +75,7 @@ final class ReservationChecker {
 		array $occurrences,
 		int $participantCount,
 		array $replacedReservationIds = [],
+		array $accessoryQuantities = [],
 	): array {
 		$constraints = array_map(static fn (BookableResource $r): ResourceConstraints => new ResourceConstraints(
 			id: $r->getId(),
@@ -86,6 +99,7 @@ final class ReservationChecker {
 			}
 		}
 
+		$accessories = $this->requestedAccessories($resources, $accessoryQuantities);
 		return $this->validator->validate(new ReservationRequest(
 			occurrences: $occurrences,
 			resources: $constraints,
@@ -94,6 +108,62 @@ final class ReservationChecker {
 			existingBookings: $this->existingBookings($resources, $occurrences, $replacedReservationIds),
 			participantCount: $participantCount,
 			blackouts: $this->blackoutsAround($resources, $occurrences),
+			accessories: $accessories,
+			accessoryBookings: $this->accessoryBookings($accessories, $occurrences, $replacedReservationIds),
+		));
+	}
+
+	/**
+	 * The requested accessories and those the resources require a minimum quantity of.
+	 *
+	 * @param non-empty-list<BookableResource> $resources
+	 * @param array<int, int> $quantities
+	 * @return list<RequestedAccessory>
+	 */
+	private function requestedAccessories(array $resources, array $quantities): array {
+		$ids = array_keys($quantities);
+		foreach ($this->accessoryBindings->findByResources(array_map(static fn (BookableResource $r): int => $r->getId(), $resources)) as $binding) {
+			if (($binding->getMinQuantity() ?? 0) > 0) {
+				$ids[] = $binding->getAccessoryId();
+			}
+		}
+		$ids = array_values(array_unique($ids));
+		$bindings = [];
+		foreach ($this->accessoryBindings->findByAccessories($ids) as $binding) {
+			$bindings[$binding->getAccessoryId()][] = new AccessoryBinding($binding->getResourceId(), $binding->getMinQuantity(), $binding->getMaxQuantity());
+		}
+		return array_map(static fn (Accessory $a): RequestedAccessory => new RequestedAccessory(
+			$a->getId(),
+			$a->getName(),
+			$quantities[$a->getId()] ?? 0,
+			$a->getQuantity(),
+			$bindings[$a->getId()] ?? [],
+		), $this->accessories->findByIds($ids));
+	}
+
+	/**
+	 * Blocking uses of the requested, limited accessories between the first and the last occurrence.
+	 *
+	 * @param list<RequestedAccessory> $accessories
+	 * @param non-empty-list<Occurrence> $occurrences
+	 * @param list<int> $replacedReservationIds
+	 * @return list<ExistingAccessoryBooking>
+	 */
+	private function accessoryBookings(array $accessories, array $occurrences, array $replacedReservationIds): array {
+		$limited = array_values(array_map(
+			static fn (RequestedAccessory $a): int => $a->id,
+			array_filter($accessories, static fn (RequestedAccessory $a): bool => $a->quantity > 0 && $a->available !== null),
+		));
+		$replaced = array_flip($replacedReservationIds);
+		$bookings = $this->seriesAccessories->findBookings(
+			$limited,
+			min(array_map(static fn (Occurrence $o): int => $o->start->getTimestamp(), $occurrences)),
+			max(array_map(static fn (Occurrence $o): int => $o->end->getTimestamp(), $occurrences)),
+			$this->settings->blockingStatuses(),
+		);
+		return array_values(array_map(
+			static fn (AccessoryBooking $b): ExistingAccessoryBooking => new ExistingAccessoryBooking($b->accessoryId, $b->startsAt, $b->endsAt, $b->quantity),
+			array_filter($bookings, static fn (AccessoryBooking $b): bool => !isset($replaced[$b->reservationId])),
 		));
 	}
 

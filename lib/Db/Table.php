@@ -28,4 +28,7 @@ final class Table {
 	public const CALENDAR_LINKS = 'interspace_cal_links';
 	public const BLACKOUTS = 'interspace_blackouts';
 	public const BLACKOUT_TIMES = 'interspace_blackout_times';
+	public const ACCESSORIES = 'interspace_accessories';
+	public const RESOURCE_ACCESSORIES = 'interspace_res_accessories';
+	public const SERIES_ACCESSORIES = 'interspace_ser_accessories';
 }

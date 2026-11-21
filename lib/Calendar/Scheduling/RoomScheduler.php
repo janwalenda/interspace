@@ -16,6 +16,7 @@ use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Db\CalendarLink;
 use OCA\Interspace\Db\CalendarLinkMapper;
+use OCA\Interspace\Db\SeriesAccessory;
 use OCA\Interspace\Domain\Enum\ChangeScope;
 use OCA\Interspace\Domain\Enum\ResourceStatus;
 use OCA\Interspace\Exception\ForbiddenException;
@@ -24,6 +25,8 @@ use OCA\Interspace\Exception\RuleViolationException;
 use OCA\Interspace\Exception\ValidationError;
 use OCA\Interspace\Exception\ValidationException;
 use OCA\Interspace\Mail\ReservationMailer;
+use OCA\Interspace\Service\AccessoryService;
+use OCA\Interspace\Service\Input\AccessoryQuantity;
 use OCA\Interspace\Service\Input\ReservationInput;
 use OCA\Interspace\Service\ReservationService;
 use OCA\Interspace\Service\ScheduleService;
@@ -51,6 +54,7 @@ final class RoomScheduler {
 		private readonly BookableResourceMapper $resources,
 		private readonly ScheduleService $schedules,
 		private readonly ReservationService $reservations,
+		private readonly AccessoryService $accessories,
 		private readonly CalendarLinkMapper $links,
 		private readonly InvitationParser $parser,
 		private readonly ReservationMailer $mailer,
@@ -97,7 +101,7 @@ final class RoomScheduler {
 		$link = $this->links->findByEvent($invitation->uid, $resourceId);
 		try {
 			$input = ReservationInput::fromArray($invitation->reservationInput($resourceId));
-			$snapshot = $this->book($organizer, $link, $input);
+			$snapshot = $this->book($organizer, $link, $resourceId, $input);
 		} catch (RuleViolationException $e) {
 			return $this->decline($organizer, $resource, $invitation->title, $link, array_map(DeclineReason::fromViolation(...), $e->violations));
 		} catch (ValidationException $e) {
@@ -131,9 +135,16 @@ final class RoomScheduler {
 	 * @throws ValidationException
 	 * @throws ForbiddenException
 	 */
-	private function book(IUser $organizer, ?CalendarLink $link, ReservationInput $input): SeriesSnapshot {
+	private function book(IUser $organizer, ?CalendarLink $link, int $resourceId, ReservationInput $input): SeriesSnapshot {
 		$first = $link === null ? null : $this->firstReservationId($link->getSeriesId());
-		return $first === null
+		// Calendar events know nothing about accessories: keep those booked in Interspace and add
+		// the ones the room requires.
+		$booked = $link === null || $first === null ? [] : array_map(
+			static fn (SeriesAccessory $a): AccessoryQuantity => new AccessoryQuantity($a->getAccessoryId(), $a->getQuantity()),
+			$this->reservations->snapshot($link->getSeriesId())->accessories,
+		);
+		$input = $input->withAccessories($this->accessories->withRequired($resourceId, $booked));
+		return $link === null || $first === null
 			? $this->reservations->create($organizer, $input)
 			: $this->reservations->update($organizer, $first, ChangeScope::All, $input);
 	}

@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('shows the administration and opens the editors', async ({ page }) => {
-	for (const section of ['Schedules', 'Resources', 'Resource types', 'Resource groups']) {
+	for (const section of ['Schedules', 'Resources', 'Accessories', 'Resource types', 'Resource groups']) {
 		await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible()
 	}
 	await page.screenshot({ path: 'test-results/admin-settings.png', fullPage: true })
@@ -58,6 +58,24 @@ test('creates and deletes a resource type', async ({ page }) => {
 	await dialog.getByLabel('Name').fill(name)
 	await dialog.getByRole('button', { name: 'Save' }).click()
 	await expect(page.getByText(name)).toBeVisible()
+
+	await page.getByRole('button', { name: `Delete ${name}` }).click()
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+	await expect(page.getByText(name)).toHaveCount(0)
+})
+
+test('creates and deletes an accessory', async ({ page }) => {
+	const name = `E2E accessory ${Date.now()}`
+	await page.getByRole('button', { name: 'Add accessory' }).click()
+	const dialog = page.getByRole('dialog', { name: 'New accessory' })
+	await dialog.getByLabel('Name, e.g. projector').fill(name)
+	await dialog.getByRole('spinbutton', { name: 'Number in stock' }).fill('3')
+	await settled(dialog)
+	await page.screenshot({ path: 'test-results/admin-accessory-editor.png' })
+	await dialog.getByRole('button', { name: 'Save' }).click()
+	await expect(dialog).toBeHidden()
+	const item = page.getByRole('listitem').filter({ hasText: name })
+	await expect(item).toContainText('3 in stock, with every resource')
 
 	await page.getByRole('button', { name: `Delete ${name}` }).click()
 	await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()

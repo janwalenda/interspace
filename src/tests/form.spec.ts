@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_COUNT, fieldErrors, formOf, isEmail, isoWeekday, newForm, toInput } from '../reservation/form.ts'
-import { reservation } from './fixtures/data.ts'
+import { accessory, reservation } from './fixtures/data.ts'
 
 const BERLIN = 'Europe/Berlin'
 
@@ -35,6 +35,7 @@ describe('reservation form', () => {
 			participants: [],
 			invitees: [],
 			guests: [{ email: 'guest@example.com', name: null }],
+			accessories: [],
 		})
 
 		form.repeat = { ...form.repeat, type: 'daily', end: 'until', until: '2027-07-31' }
@@ -72,5 +73,15 @@ describe('reservation form', () => {
 		expect(isEmail('guest@example.com')).toBe(true)
 		expect(isEmail('guest@example')).toBe(false)
 		expect(isEmail('no address')).toBe(false)
+	})
+
+	it('keeps the accessories of a reservation', () => {
+		const form = formOf(reservation({ accessories: [{ id: 7, quantity: 2 }] }), BERLIN)
+
+		expect(form.accessories).toEqual({ 7: 2 })
+		expect(newForm(10, '2027-07-12T08:00:00Z', '2027-07-12T09:00:00Z', BERLIN).accessories).toEqual({})
+		expect(toInput(form, BERLIN, [accessory()]).accessories).toEqual([{ id: 7, quantity: 2 }])
+		// Without the catalog nothing is known to go with the resources.
+		expect(toInput(form, BERLIN).accessories).toEqual([])
 	})
 })

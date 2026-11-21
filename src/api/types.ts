@@ -87,6 +87,12 @@ export interface Guest {
 	name: string | null
 }
 
+/** An accessory and how many of it are booked for every occurrence. */
+export interface BookedAccessory {
+	id: number
+	quantity: number
+}
+
 export interface Reservation {
 	id: number
 	seriesId: number
@@ -103,6 +109,7 @@ export interface Reservation {
 	participants: string[]
 	invitees: string[]
 	guests: Guest[]
+	accessories: BookedAccessory[]
 	canEdit: boolean
 	/** Display names of the owner, participants and invitees, keyed by user ID. */
 	displayNames: Record<string, string>
@@ -129,6 +136,7 @@ export interface ReservationInput {
 	participants: string[]
 	invitees: string[]
 	guests: Guest[]
+	accessories: BookedAccessory[]
 }
 
 export interface UserSuggestion {
@@ -187,6 +195,25 @@ export interface ResourceGroup {
 	name: string
 	parentId: number | null
 }
+
+/** A resource an accessory is bound to, with limits per reservation. */
+export interface AccessoryResource {
+	resourceId: number
+	minQuantity: number | null
+	maxQuantity: number | null
+}
+
+export interface Accessory {
+	id: number
+	name: string
+	description: string | null
+	/** number in stock; null means unlimited */
+	quantity: number | null
+	/** resources it goes with; empty means every resource */
+	resources: AccessoryResource[]
+}
+
+export type AccessoryInput = Omit<Accessory, 'id'>
 
 export type AdminScope = 'app' | 'schedule' | 'resource'
 

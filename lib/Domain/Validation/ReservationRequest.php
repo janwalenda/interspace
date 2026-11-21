@@ -23,6 +23,8 @@ final readonly class ReservationRequest {
 	 * @param list<ExistingBooking> $existingBookings blocking bookings near the occurrences, excluding the series itself
 	 * @param int $participantCount participants, invitees and guests besides the owner
 	 * @param list<ExistingBlackout> $blackouts blackout occurrences of the resources near the occurrences
+	 * @param list<RequestedAccessory> $accessories requested accessories and those the resources require
+	 * @param list<ExistingAccessoryBooking> $accessoryBookings blocking uses of these accessories near the occurrences, excluding the series itself
 	 */
 	public function __construct(
 		public array $occurrences,
@@ -32,6 +34,8 @@ final readonly class ReservationRequest {
 		public array $existingBookings,
 		public int $participantCount = 0,
 		public array $blackouts = [],
+		public array $accessories = [],
+		public array $accessoryBookings = [],
 	) {
 	}
 }

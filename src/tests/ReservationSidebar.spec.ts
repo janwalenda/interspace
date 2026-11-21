@@ -8,7 +8,7 @@ import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReservationSidebar from '../components/ReservationSidebar.vue'
-import { occupancy, reservation, resource } from './fixtures/data.ts'
+import { accessory, occupancy, reservation, resource } from './fixtures/data.ts'
 
 const api = vi.hoisted(() => ({ reservation: vi.fn(), deleteReservation: vi.fn(), approveReservation: vi.fn(), rejectReservation: vi.fn() }))
 const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn() }))
@@ -35,6 +35,16 @@ describe('ReservationSidebar', () => {
 		for (const expected of ['Board meeting', 'Room A', 'REF', 'Quarterly numbers', 'Participants', 'Alice Example', 'Bob Example', 'Carol Example', 'invited', 'Guest', 'guest@example.com', 'Add to calendar (.ics)']) {
 			expect(text).toContain(expected)
 		}
+	})
+
+	it('lists booked accessories by name', async () => {
+		api.reservation.mockResolvedValue(reservation({ accessories: [{ id: 7, quantity: 2 }] }))
+
+		const wrapper = mount(ReservationSidebar, { props: { occupancy: occupancy(), resources: [resource()], timeZone: 'Europe/Berlin', accessories: [accessory()] } })
+		await flushPromises()
+
+		expect(wrapper.text()).toContain('Accessories')
+		expect(wrapper.text()).toContain('2 × Projector')
 	})
 
 	it('only shows that the time is booked when details are hidden', async () => {

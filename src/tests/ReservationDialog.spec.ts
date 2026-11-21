@@ -4,7 +4,7 @@
  */
 
 import type { VueWrapper } from '@vue/test-utils'
-import type { Reservation, Resource } from '../api/types.ts'
+import type { Accessory, Reservation, Resource } from '../api/types.ts'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +13,7 @@ import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNa
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSelectUsers from '@nextcloud/vue/components/NcSelectUsers'
 import ReservationDialog from '../components/ReservationDialog.vue'
-import { reservation, resource, schedule } from './fixtures/data.ts'
+import { accessory, reservation, resource, schedule } from './fixtures/data.ts'
 
 const api = vi.hoisted(() => ({ createReservation: vi.fn(), updateReservation: vi.fn(), searchUsers: vi.fn() }))
 vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
@@ -29,8 +29,9 @@ let wrapper: VueWrapper | null = null
  * @param props.resources resources of the schedule
  * @param props.slot free slot to book
  * @param props.reservation reservation to change
+ * @param props.accessories all accessories
  */
-async function open(props: { resources?: Resource[], slot?: typeof SLOT, reservation?: Reservation }): Promise<VueWrapper> {
+async function open(props: { resources?: Resource[], slot?: typeof SLOT, reservation?: Reservation, accessories?: Accessory[] }): Promise<VueWrapper> {
 	wrapper = mount(ReservationDialog, { attachTo: document.body, props: { schedule, resources: [resource()], ...props } })
 	await flushPromises()
 	return wrapper
@@ -107,8 +108,43 @@ describe('ReservationDialog', () => {
 			participants: [],
 			invitees: [],
 			guests: [{ email: 'guest@example.com', name: null }],
+			accessories: [],
 		})
 		expect(dialog.emitted('saved')).toEqual([[created]])
+	})
+
+	it('books accessories that go with the resources', async () => {
+		api.createReservation.mockResolvedValue(reservation())
+		const accessories = [
+			accessory({ quantity: 3 }),
+			accessory({ id: 8, name: 'Cable', resources: [{ resourceId: 99, minQuantity: null, maxQuantity: null }] }),
+			accessory({ id: 9, name: 'Adapter', resources: [{ resourceId: 10, minQuantity: 1, maxQuantity: 2 }] }),
+		]
+		await open({ slot: SLOT, accessories })
+
+		expect(document.body.textContent).toContain('Accessories')
+		expect(document.body.textContent).toContain('3 in stock')
+		expect(document.body.textContent).toContain('at least 1, at most 2')
+		expect(document.body.textContent).not.toContain('Cable')
+		// The resource requires an adapter, so one is preselected.
+		expect(input('Adapter').value).toBe('1')
+		const projector = input('Projector')
+		expect(projector.value).toBe('0')
+		projector.value = '2'
+		projector.dispatchEvent(new Event('input'))
+		await flushPromises()
+		await submit()
+
+		expect(api.createReservation).toHaveBeenCalledWith(expect.objectContaining({ accessories: [{ id: 7, quantity: 2 }, { id: 9, quantity: 1 }] }))
+	})
+
+	it('shows the accessories of a reservation and hides the section without any', async () => {
+		await open({ reservation: reservation({ accessories: [{ id: 7, quantity: 2 }] }), accessories: [accessory()] })
+		expect(input('Projector').value).toBe('2')
+
+		wrapper?.unmount()
+		await open({ slot: SLOT })
+		expect(document.body.textContent).not.toContain('Accessories')
 	})
 
 	it('rejects implausible guest addresses before sending', async () => {

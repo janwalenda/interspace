@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace OCA\Interspace\Service;
 
 use DateTimeZone;
+use OCA\Interspace\Db\Accessory;
+use OCA\Interspace\Db\AccessoryMapper;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Db\Participant;
@@ -20,6 +22,8 @@ use OCA\Interspace\Db\ReservationSeries;
 use OCA\Interspace\Db\ReservationSeriesMapper;
 use OCA\Interspace\Db\ResourceBooking;
 use OCA\Interspace\Db\Schedule;
+use OCA\Interspace\Db\SeriesAccessory;
+use OCA\Interspace\Db\SeriesAccessoryMapper;
 use OCA\Interspace\Db\SeriesResource;
 use OCA\Interspace\Db\SeriesResourceMapper;
 use OCA\Interspace\Domain\Enum\ChangeScope;
@@ -64,6 +68,7 @@ final class ReservationService {
 	public const CODE_UNKNOWN_RESOURCE = 'unknown_resource';
 	public const CODE_MIXED_SCHEDULES = 'mixed_schedules';
 	public const CODE_UNKNOWN_USER = 'unknown_user';
+	public const CODE_UNKNOWN_ACCESSORY = 'unknown_accessory';
 	public const CODE_OWNER_AS_PARTICIPANT = 'owner_as_participant';
 	public const CODE_INVALID_RANGE = 'invalid_range';
 	public const MAX_REASON_LENGTH = 1000;
@@ -77,6 +82,8 @@ final class ReservationService {
 		private readonly ReservationMapper $reservations,
 		private readonly SeriesResourceMapper $seriesResources,
 		private readonly ParticipantMapper $participants,
+		private readonly SeriesAccessoryMapper $seriesAccessories,
+		private readonly AccessoryMapper $accessories,
 		private readonly BookableResourceMapper $resources,
 		private readonly ScheduleService $schedules,
 		private readonly PermissionService $permissions,
@@ -122,6 +129,7 @@ final class ReservationService {
 			$this->reservations->findBySeries($seriesId),
 			array_map(static fn (SeriesResource $link): int => $link->getResourceId(), $this->seriesResources->findBySeries($seriesId)),
 			$this->participants->findBySeries($seriesId),
+			$this->seriesAccessories->findBySeries($seriesId),
 		);
 	}
 
@@ -175,6 +183,7 @@ final class ReservationService {
 				$reservations = $this->syncReservations($series, $selected->snapshot->reservations, $plan);
 				$this->seriesResources->deleteBySeries($series->getId());
 				$this->participants->deleteBySeries($series->getId());
+				$this->seriesAccessories->deleteBySeries($series->getId());
 				return $this->writeLinksAndPeople($series, $reservations, $plannedInput, $plan);
 			}
 			foreach ($replaced as $reservation) {
@@ -217,7 +226,7 @@ final class ReservationService {
 
 		$snapshot = $selected->snapshot;
 		$this->events->dispatchTyped(new ReservationDeletedEvent(
-			new SeriesSnapshot($snapshot->series, $deleted, $snapshot->resourceIds, $snapshot->participants),
+			new SeriesSnapshot($snapshot->series, $deleted, $snapshot->resourceIds, $snapshot->participants, $snapshot->accessories),
 			$actor->getUID(),
 		));
 	}
@@ -299,7 +308,7 @@ final class ReservationService {
 		$series->setReservationStatus($target);
 		$series->setUpdatedAt($this->time->getTime());
 		$this->series->update($series);
-		return new SeriesSnapshot($series, $snapshot->reservations, $snapshot->resourceIds, $snapshot->participants);
+		return new SeriesSnapshot($series, $snapshot->reservations, $snapshot->resourceIds, $snapshot->participants, $snapshot->accessories);
 	}
 
 	/**
@@ -379,6 +388,7 @@ final class ReservationService {
 	private function plan(IUser $actor, string $ownerUid, ReservationInput $input, array $replacedReservationIds): ReservationPlan {
 		$resources = $this->loadResources($actor, $input->resourceIds);
 		$this->validatePeople($ownerUid, $input);
+		$this->validateAccessories($input);
 		$scheduleId = $resources[0]->getScheduleId();
 		$schedule = $this->schedules->find($scheduleId);
 		$timeZone = new DateTimeZone($schedule->timeZoneName());
@@ -397,6 +407,7 @@ final class ReservationService {
 			$occurrences,
 			$input->participantCount(),
 			$replacedReservationIds,
+			$input->accessoryQuantities(),
 		);
 		if ($violations !== []) {
 			throw new RuleViolationException($violations);
@@ -453,6 +464,20 @@ final class ReservationService {
 				} elseif (!$this->userManager->userExists($userId)) {
 					$errors->error("{$field}.{$index}", self::CODE_UNKNOWN_USER, "Unknown user \"{$userId}\"");
 				}
+			}
+		}
+		$errors->throwIfInvalid();
+	}
+
+	/**
+	 * @throws ValidationException for unknown accessories
+	 */
+	private function validateAccessories(ReservationInput $input): void {
+		$known = array_flip(array_map(static fn (Accessory $a): int => $a->getId(), $this->accessories->findByIds(array_keys($input->accessoryQuantities()))));
+		$errors = new InputReader([]);
+		foreach ($input->accessories as $index => $accessory) {
+			if (!isset($known[$accessory->accessoryId])) {
+				$errors->error("accessories.{$index}.id", self::CODE_UNKNOWN_ACCESSORY, "Accessory {$accessory->accessoryId} does not exist");
 			}
 		}
 		$errors->throwIfInvalid();
@@ -529,13 +554,23 @@ final class ReservationService {
 			$participant->setDisplayName($guest->name);
 			$participants[] = $this->participants->insert($participant);
 		}
-		return new SeriesSnapshot($series, $reservations, array_map(static fn (BookableResource $r): int => $r->getId(), $plan->resources), $participants);
+		$accessories = [];
+		foreach ($input->accessories as $requested) {
+			$accessory = new SeriesAccessory();
+			$accessory->setSeriesId($series->getId());
+			$accessory->setAccessoryId($requested->accessoryId);
+			$accessory->setQuantity($requested->quantity);
+			$accessories[] = $this->seriesAccessories->insert($accessory);
+		}
+		usort($accessories, static fn (SeriesAccessory $a, SeriesAccessory $b): int => $a->getAccessoryId() <=> $b->getAccessoryId());
+		return new SeriesSnapshot($series, $reservations, array_map(static fn (BookableResource $r): int => $r->getId(), $plan->resources), $participants, $accessories);
 	}
 
 	private function deleteChildren(int $seriesId): void {
 		$this->reservations->deleteBySeries($seriesId);
 		$this->seriesResources->deleteBySeries($seriesId);
 		$this->participants->deleteBySeries($seriesId);
+		$this->seriesAccessories->deleteBySeries($seriesId);
 	}
 
 	/**

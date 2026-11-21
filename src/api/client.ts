@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { AdminGroups, AdminScope, ApiErrorBody, Blackout, BlackoutConflict, BlackoutConflictMode, BlackoutInput, BlackoutPeriod, BlackoutResult, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion } from './types.ts'
+import type { Accessory, AccessoryInput, AdminGroups, AdminScope, ApiErrorBody, Blackout, BlackoutConflict, BlackoutConflictMode, BlackoutInput, BlackoutPeriod, BlackoutResult, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion } from './types.ts'
 
 import axios, { isAxiosError } from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
@@ -118,6 +118,10 @@ export const api = {
 	createBlackout: (input: BlackoutInput, conflicts: BlackoutConflictMode) => request<BlackoutResult>('post', '/blackouts', { data: { ...input, conflicts } }),
 	updateBlackout: (id: number, input: BlackoutInput, conflicts: BlackoutConflictMode) => request<BlackoutResult>('put', `/blackouts/${id}`, { data: { ...input, conflicts } }),
 	deleteBlackout: (id: number) => request<void>('delete', `/blackouts/${id}`),
+	accessories: () => request<Accessory[]>('get', '/accessories'),
+	createAccessory: (input: AccessoryInput) => request<Accessory>('post', '/accessories', { data: input }),
+	updateAccessory: (id: number, input: AccessoryInput) => request<Accessory>('put', `/accessories/${id}`, { data: input }),
+	deleteAccessory: (id: number) => request<void>('delete', `/accessories/${id}`),
 	settings: () => request<Settings>('get', '/settings'),
 	updateSettings: (settings: Settings) => request<Settings>('put', '/settings', { data: settings }),
 }

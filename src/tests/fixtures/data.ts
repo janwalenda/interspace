@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { GeneratedSlot, Occupancy, Reservation, Resource, Schedule } from '../../api/types.ts'
+import type { Accessory, GeneratedSlot, Occupancy, Reservation, Resource, Schedule } from '../../api/types.ts'
 
 export const schedule: Schedule = {
 	id: 1,
@@ -87,6 +87,22 @@ export function occupancy(overrides: Partial<Occupancy> = {}): Occupancy {
 }
 
 /**
+ * An unlimited accessory that goes with every resource.
+ *
+ * @param overrides fields to change
+ */
+export function accessory(overrides: Partial<Accessory> = {}): Accessory {
+	return {
+		id: 7,
+		name: 'Projector',
+		description: null,
+		quantity: null,
+		resources: [],
+		...overrides,
+	}
+}
+
+/**
  * Reservation details with sensible defaults.
  *
  * @param overrides fields to change
@@ -108,6 +124,7 @@ export function reservation(overrides: Partial<Reservation> = {}): Reservation {
 		participants: ['bob'],
 		invitees: ['carol'],
 		guests: [{ email: 'guest@example.com', name: 'Guest' }],
+		accessories: [],
 		canEdit: true,
 		displayNames: { alice: 'Alice Example', bob: 'Bob Example', carol: 'Carol Example' },
 		...overrides,

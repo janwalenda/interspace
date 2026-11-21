@@ -111,4 +111,16 @@ abstract class BaseMapper extends QBMapper {
 			->addOrderBy('id');
 		return $this->findEntities($qb);
 	}
+
+	/**
+	 * @param array<array-key, mixed> $row
+	 */
+	protected static function intColumn(array $row, string $column): int {
+		// Drivers return integers as int or numeric string depending on platform and settings.
+		$value = filter_var($row[$column] ?? null, FILTER_VALIDATE_INT);
+		if ($value === false) {
+			throw new \UnexpectedValueException("Column {$column} is not an integer");
+		}
+		return $value;
+	}
 }

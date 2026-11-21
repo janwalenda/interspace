@@ -13,6 +13,7 @@ use OCA\Interspace\Controller\Serializer\ReservationSerializer;
 use OCA\Interspace\Db\Participant;
 use OCA\Interspace\Db\Reservation;
 use OCA\Interspace\Db\ReservationSeries;
+use OCA\Interspace\Db\SeriesAccessory;
 use OCA\Interspace\Domain\Enum\ParticipantRole;
 use OCA\Interspace\Domain\Enum\ReservationStatus;
 use OCA\Interspace\Service\OccupancyEntry;
@@ -28,6 +29,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(Participant::class)]
 #[UsesClass(Reservation::class)]
 #[UsesClass(ReservationSeries::class)]
+#[UsesClass(SeriesAccessory::class)]
 #[UsesClass(ParticipantRole::class)]
 #[UsesClass(ReservationStatus::class)]
 final class ReservationSerializerTest extends TestCase {
@@ -39,6 +41,8 @@ final class ReservationSerializerTest extends TestCase {
 			Participant::fromRow(['id' => '1', 'series_id' => '2', 'role' => '1', 'user_id' => 'bob']),
 			Participant::fromRow(['id' => '2', 'series_id' => '2', 'role' => '2', 'user_id' => 'carol']),
 			Participant::fromRow(['id' => '3', 'series_id' => '2', 'role' => '3', 'user_id' => null, 'email' => 'g@example.com', 'display_name' => 'Guest']),
+		], [
+			SeriesAccessory::fromRow(['id' => '1', 'series_id' => '2', 'accessory_id' => '4', 'quantity' => '2']),
 		]);
 
 		self::assertSame([
@@ -57,6 +61,7 @@ final class ReservationSerializerTest extends TestCase {
 			'participants' => ['bob'],
 			'invitees' => ['carol'],
 			'guests' => [['email' => 'g@example.com', 'name' => 'Guest']],
+			'accessories' => [['id' => 4, 'quantity' => 2]],
 			'canEdit' => false,
 			'displayNames' => ['alice' => 'Alice Example', 'bob' => 'Bob Example', 'carol' => 'carol'],
 		], $this->serializer()->reservation($second, $snapshot, false));

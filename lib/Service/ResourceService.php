@@ -14,6 +14,7 @@ use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Db\Permission;
 use OCA\Interspace\Db\PermissionMapper;
+use OCA\Interspace\Db\ResourceAccessoryMapper;
 use OCA\Interspace\Db\ResourceGroupMapper;
 use OCA\Interspace\Db\ResourceTypeMapper;
 use OCA\Interspace\Db\ScheduleMapper;
@@ -57,6 +58,7 @@ final class ResourceService {
 		private readonly IGroupManager $groupManager,
 		private readonly RoomDirectory $rooms,
 		private readonly BlackoutService $blackouts,
+		private readonly ResourceAccessoryMapper $accessoryBindings,
 		private readonly ITimeFactory $time,
 		private readonly IDBConnection $db,
 	) {
@@ -107,7 +109,8 @@ final class ResourceService {
 	}
 
 	/**
-	 * Delete a resource that was never booked, together with its permissions and administrator groups.
+	 * Delete a resource that was never booked, together with its permissions, administrator groups
+	 * and accessory bindings.
 	 *
 	 * @throws NotFoundException
 	 * @throws ConflictException if reservations reference the resource
@@ -121,6 +124,7 @@ final class ResourceService {
 			$this->permissions->deleteByResource($resource->getId());
 			$this->access->setAdminGroups(AdminScope::Resource, $resource->getId(), []);
 			$this->blackouts->forgetResource($resource->getId());
+			$this->accessoryBindings->deleteByResource($resource->getId());
 			$this->resources->delete($resource);
 		}, $this->db);
 		$this->rooms->refresh();

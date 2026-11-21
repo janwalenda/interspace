@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
-import type { Blackout, BlackoutResult, Resource, ScheduleDetails } from '../../api/types.ts'
+import type { Accessory, Blackout, BlackoutResult, Resource, ScheduleDetails } from '../../api/types.ts'
 
 import { mdiCalendarClock, mdiDelete, mdiPencil, mdiPlus } from '@mdi/js'
 import { showConfirmation, showError, showSuccess } from '@nextcloud/dialogs'
@@ -15,6 +15,7 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
+import AccessoryEditor from './AccessoryEditor.vue'
 import BlackoutEditor from './BlackoutEditor.vue'
 import CatalogList from './CatalogList.vue'
 import GroupPicker from './GroupPicker.vue'
@@ -31,6 +32,23 @@ const forbidden = ref(false)
 const scheduleEditor = ref<{ schedule?: ScheduleDetails } | null>(null)
 const resourceEditor = ref<{ resource?: Resource, scheduleId?: number } | null>(null)
 const blackoutEditor = ref<{ blackout?: Blackout } | null>(null)
+const accessoryEditor = ref<{ accessory?: Accessory } | null>(null)
+
+/**
+ * Stock and resources of an accessory.
+ *
+ * @param accessory the accessory
+ */
+function accessoryDetails(accessory: Accessory): string {
+	const stock = accessory.quantity === null
+		? t('interspace', 'unlimited')
+		: n('interspace', '%n in stock', '%n in stock', accessory.quantity)
+	if (accessory.resources.length === 0) {
+		return t('interspace', '{stock}, with every resource', { stock })
+	}
+	const names = accessory.resources.map((binding) => admin.resources.find((resource) => resource.id === binding.resourceId)?.name ?? String(binding.resourceId)).join(', ')
+	return t('interspace', '{stock}, only with {resources}', { stock, resources: names })
+}
 
 /**
  * Where and when a blackout applies.
@@ -265,6 +283,41 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 				</NcButton>
 			</NcSettingsSection>
 
+			<NcSettingsSection
+				:name="t('interspace', 'Accessories')"
+				:description="t('interspace', 'Countable add-ons such as projectors that users book together with resources.')">
+				<p v-if="admin.accessories.length === 0" class="interspace-admin__detail interspace-admin__empty">
+					{{ t('interspace', 'No accessories yet.') }}
+				</p>
+				<ul v-else class="interspace-admin__list">
+					<li v-for="accessory in admin.accessories" :key="accessory.id" class="interspace-admin__item">
+						<span class="interspace-admin__name">
+							{{ accessory.name }}
+							<span class="interspace-admin__detail">{{ accessoryDetails(accessory) }}</span>
+						</span>
+						<NcButton variant="tertiary" :aria-label="t('interspace', 'Edit {name}', { name: accessory.name })" @click="accessoryEditor = { accessory }">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiPencil" />
+							</template>
+						</NcButton>
+						<NcButton
+							variant="tertiary"
+							:aria-label="t('interspace', 'Delete {name}', { name: accessory.name })"
+							@click="confirmDelete(accessory.name, t('interspace', 'Reservations that booked it keep their resources.'), () => admin.deleteAccessory(accessory.id))">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiDelete" />
+							</template>
+						</NcButton>
+					</li>
+				</ul>
+				<NcButton variant="secondary" @click="accessoryEditor = {}">
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiPlus" />
+					</template>
+					{{ t('interspace', 'Add accessory') }}
+				</NcButton>
+			</NcSettingsSection>
+
 			<NcSettingsSection :name="t('interspace', 'Resource types')" :description="t('interspace', 'Types such as room or vehicle help users to find resources.')">
 				<CatalogList kind="type" />
 			</NcSettingsSection>
@@ -276,6 +329,7 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 
 		<ScheduleEditor v-if="scheduleEditor" v-bind="scheduleEditor" @close="scheduleEditor = null" />
 		<ResourceEditor v-if="resourceEditor" v-bind="resourceEditor" @close="resourceEditor = null" />
+		<AccessoryEditor v-if="accessoryEditor" v-bind="accessoryEditor" @close="accessoryEditor = null" />
 		<BlackoutEditor
 			v-if="blackoutEditor"
 			v-bind="blackoutEditor"
