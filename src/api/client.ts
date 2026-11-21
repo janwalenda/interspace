@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Accessory, AccessoryInput, AdminGroups, AdminScope, ApiErrorBody, Blackout, BlackoutConflict, BlackoutConflictMode, BlackoutInput, BlackoutPeriod, BlackoutResult, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion } from './types.ts'
+import type { Accessory, AccessoryInput, AdminGroups, AdminScope, ApiErrorBody, Attribute, AttributeInput, AttributeValues, Blackout, BlackoutConflict, BlackoutConflictMode, BlackoutInput, BlackoutPeriod, BlackoutResult, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion } from './types.ts'
 
 import axios, { isAxiosError } from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
@@ -103,8 +103,8 @@ export const api = {
 	permissions: (resourceId: number) => request<Permission[]>('get', `/resources/${resourceId}/permissions`),
 	setPermissions: (resourceId: number, permissions: Permission[]) => request<Permission[]>('put', `/resources/${resourceId}/permissions`, { data: { permissions } }),
 	resourceTypes: () => request<ResourceType[]>('get', '/resource-types'),
-	createResourceType: (name: string, description: string | null) => request<ResourceType>('post', '/resource-types', { data: { name, description } }),
-	updateResourceType: (id: number, name: string, description: string | null) => request<ResourceType>('put', `/resource-types/${id}`, { data: { name, description } }),
+	createResourceType: (name: string, description: string | null, attributes: AttributeValues = {}) => request<ResourceType>('post', '/resource-types', { data: { name, description, attributes } }),
+	updateResourceType: (id: number, name: string, description: string | null, attributes: AttributeValues = {}) => request<ResourceType>('put', `/resource-types/${id}`, { data: { name, description, attributes } }),
 	deleteResourceType: (id: number) => request<void>('delete', `/resource-types/${id}`),
 	resourceGroups: () => request<ResourceGroup[]>('get', '/resource-groups'),
 	createResourceGroup: (name: string, parentId: number | null) => request<ResourceGroup>('post', '/resource-groups', { data: { name, parentId } }),
@@ -122,6 +122,10 @@ export const api = {
 	createAccessory: (input: AccessoryInput) => request<Accessory>('post', '/accessories', { data: input }),
 	updateAccessory: (id: number, input: AccessoryInput) => request<Accessory>('put', `/accessories/${id}`, { data: input }),
 	deleteAccessory: (id: number) => request<void>('delete', `/accessories/${id}`),
+	attributes: () => request<Attribute[]>('get', '/attributes'),
+	createAttribute: (input: AttributeInput) => request<Attribute>('post', '/attributes', { data: input }),
+	updateAttribute: (id: number, input: AttributeInput) => request<Attribute>('put', `/attributes/${id}`, { data: input }),
+	deleteAttribute: (id: number) => request<void>('delete', `/attributes/${id}`),
 	settings: () => request<Settings>('get', '/settings'),
 	updateSettings: (settings: Settings) => request<Settings>('put', '/settings', { data: settings }),
 }

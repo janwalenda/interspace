@@ -21,6 +21,18 @@ describe('server messages', () => {
 	it('explains field errors by their code', () => {
 		expect(errorText({ field: 'title', code: 'required', message: 'A non-empty text is required' })).toBe('This field is required')
 		expect(errorText({ field: 'slots', code: 'overlapping_slots', message: 'x' })).toBe('Time slots must not overlap')
+		expect(errorText({ field: 'options.1', code: 'duplicate', message: 'x' })).toBe('This option is listed more than once')
+		expect(errorText({ field: 'invitees.0', code: 'duplicate', message: 'x' })).toBe('This person is listed more than once')
+		for (const [code, text] of [
+			['pattern_mismatch', 'This value does not have the expected format'],
+			['invalid_date', 'Enter a valid date'],
+			['line_break', 'Enter a single line'],
+			['options_required', 'Enter at least one option'],
+			['immutable', 'This cannot be changed anymore'],
+			['unknown_attribute', 'This entry does not exist anymore'],
+		]) {
+			expect(errorText({ field: 'attributes.1', code: code ?? '', message: 'x' })).toBe(text)
+		}
 		expect(errorText({ field: 'guests.0', code: 'unknown_principal', message: 'x' })).toBe('This user or group does not exist')
 		expect(errorText({ field: 'x', code: 'something_new', message: 'Server text' })).toBe('Server text')
 	})

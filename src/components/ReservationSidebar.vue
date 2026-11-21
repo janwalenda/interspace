@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
-import type { Accessory, ChangeScope, Occupancy, Reservation, Resource } from '../api/types.ts'
+import type { Accessory, Attribute, ChangeScope, Occupancy, Reservation, Resource } from '../api/types.ts'
 
 import { mdiCalendarExport, mdiCheck, mdiClose, mdiDelete, mdiPencil } from '@mdi/js'
 import { showError, showSuccess } from '@nextcloud/dialogs'
@@ -22,6 +22,7 @@ import NcUserBubble from '@nextcloud/vue/components/NcUserBubble'
 import ScopePicker from './ScopePicker.vue'
 import { api, ApiError } from '../api/client.ts'
 import { failureText } from '../api/messages.ts'
+import { attributeText } from '../attributes.ts'
 import { accessorySummary } from '../reservation/accessories.ts'
 import { formatDateTimeRange } from '../utils/dates.ts'
 
@@ -31,6 +32,8 @@ const props = defineProps<{
 	timeZone: string
 	/** all accessories, for their names */
 	accessories?: Accessory[]
+	/** all custom attributes, for their labels */
+	attributes?: Attribute[]
 }>()
 
 const emit = defineEmits<{
@@ -56,6 +59,12 @@ const resourceNames = computed(() => props.resources
 	.map((resource) => resource.name)
 	.join(', '))
 const accessoryText = computed(() => accessorySummary(details.value?.accessories ?? [], props.accessories ?? []))
+// The server only sends the values the user may see.
+const attributeRows = computed(() => (props.attributes ?? [])
+	.filter((attribute) => attribute.entity === 'reservation')
+	.sort((a, b) => a.sortOrder - b.sortOrder || a.label.localeCompare(b.label))
+	.map((attribute) => ({ id: attribute.id, label: attribute.label, text: attributeText(attribute, details.value?.attributes[attribute.id]) }))
+	.filter((row) => row.text !== null))
 const statusText = computed(() => props.occupancy.status === 'pending' ? t('interspace', 'Pending approval') : t('interspace', 'Confirmed'))
 const canDecide = computed(() => details.value?.status === 'pending'
 	&& props.resources.some((resource) => resource.isAdmin && props.occupancy.resourceIds.includes(resource.id)))
@@ -160,6 +169,12 @@ watch(() => props.occupancy.id, async () => {
 				<p v-if="details.description" class="reservation-sidebar__description">
 					{{ details.description }}
 				</p>
+				<dl v-if="attributeRows.length > 0" class="reservation-sidebar__facts reservation-sidebar__attributes">
+					<template v-for="row in attributeRows" :key="row.id">
+						<dt>{{ row.label }}</dt>
+						<dd>{{ row.text }}</dd>
+					</template>
+				</dl>
 				<template v-if="accessoryText">
 					<h3>{{ t('interspace', 'Accessories') }}</h3>
 					<p>{{ accessoryText }}</p>
@@ -289,6 +304,15 @@ watch(() => props.occupancy.id, async () => {
 	grid-template-columns: max-content 1fr;
 	gap: var(--default-grid-baseline) calc(var(--default-grid-baseline) * 3);
 	margin: 0;
+}
+
+.reservation-sidebar__attributes {
+	margin-block-end: calc(var(--default-grid-baseline) * 3);
+}
+
+/* Multiline attributes keep their line breaks. */
+.reservation-sidebar__attributes dd {
+	white-space: pre-line;
 }
 
 .reservation-sidebar__facts dt,

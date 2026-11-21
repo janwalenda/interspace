@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
-import type { Accessory, Blackout, BlackoutResult, Resource, ScheduleDetails } from '../../api/types.ts'
+import type { Accessory, Attribute, AttributeEntity, Blackout, BlackoutResult, Resource, ScheduleDetails } from '../../api/types.ts'
 
 import { mdiCalendarClock, mdiDelete, mdiPencil, mdiPlus } from '@mdi/js'
 import { showConfirmation, showError, showSuccess } from '@nextcloud/dialogs'
@@ -16,6 +16,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
 import AccessoryEditor from './AccessoryEditor.vue'
+import AttributeEditor from './AttributeEditor.vue'
 import BlackoutEditor from './BlackoutEditor.vue'
 import CatalogList from './CatalogList.vue'
 import GroupPicker from './GroupPicker.vue'
@@ -24,6 +25,7 @@ import ScheduleEditor from './ScheduleEditor.vue'
 import { minutesToTime } from '../../admin/forms.ts'
 import { ApiError } from '../../api/client.ts'
 import { failureText } from '../../api/messages.ts'
+import { entityName, typeName } from '../../attributes.ts'
 import { useAdminStore } from '../../stores/admin.ts'
 import { formatDateTimeRange } from '../../utils/dates.ts'
 
@@ -33,6 +35,32 @@ const scheduleEditor = ref<{ schedule?: ScheduleDetails } | null>(null)
 const resourceEditor = ref<{ resource?: Resource, scheduleId?: number } | null>(null)
 const blackoutEditor = ref<{ blackout?: Blackout } | null>(null)
 const accessoryEditor = ref<{ accessory?: Accessory } | null>(null)
+const attributeEditor = ref<{ attribute?: Attribute, entity?: AttributeEntity } | null>(null)
+const ATTRIBUTE_ENTITIES: AttributeEntity[] = ['reservation', 'resource', 'resource_type']
+
+/**
+ * Custom attributes of one kind of entity in display order.
+ *
+ * @param entity the kind of entity
+ */
+function attributesOf(entity: AttributeEntity): Attribute[] {
+	return admin.attributes
+		.filter((attribute) => attribute.entity === entity)
+		.sort((a, b) => a.sortOrder - b.sortOrder || a.label.localeCompare(b.label))
+}
+
+/**
+ * Kind and flags of a custom attribute.
+ *
+ * @param attribute the attribute
+ */
+function attributeDetails(attribute: Attribute): string {
+	return [
+		typeName(attribute.type),
+		attribute.required ? t('interspace', 'required') : null,
+		attribute.adminOnly ? t('interspace', 'only administrators') : null,
+	].filter((part) => part !== null).join(', ')
+}
 
 /**
  * Stock and resources of an accessory.
@@ -318,6 +346,44 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 				</NcButton>
 			</NcSettingsSection>
 
+			<NcSettingsSection
+				:name="t('interspace', 'Custom fields')"
+				:description="t('interspace', 'Additional information for reservations, resources and resource types, e.g. a cost center.')">
+				<div v-for="entity in ATTRIBUTE_ENTITIES" :key="entity" class="interspace-admin__schedule">
+					<h3>{{ entityName(entity) }}</h3>
+					<p v-if="attributesOf(entity).length === 0" class="interspace-admin__detail interspace-admin__empty">
+						{{ t('interspace', 'No fields yet.') }}
+					</p>
+					<ul v-else class="interspace-admin__list">
+						<li v-for="attribute in attributesOf(entity)" :key="attribute.id" class="interspace-admin__item">
+							<span class="interspace-admin__name">
+								{{ attribute.label }}
+								<span class="interspace-admin__detail">{{ attributeDetails(attribute) }}</span>
+							</span>
+							<NcButton variant="tertiary" :aria-label="t('interspace', 'Edit {name}', { name: attribute.label })" @click="attributeEditor = { attribute }">
+								<template #icon>
+									<NcIconSvgWrapper :path="mdiPencil" />
+								</template>
+							</NcButton>
+							<NcButton
+								variant="tertiary"
+								:aria-label="t('interspace', 'Delete {name}', { name: attribute.label })"
+								@click="confirmDelete(attribute.label, t('interspace', 'All values of this field are deleted as well.'), () => admin.deleteAttribute(attribute.id))">
+								<template #icon>
+									<NcIconSvgWrapper :path="mdiDelete" />
+								</template>
+							</NcButton>
+						</li>
+					</ul>
+					<NcButton variant="secondary" @click="attributeEditor = { entity }">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiPlus" />
+						</template>
+						{{ t('interspace', 'Add field for {entity}', { entity: entityName(entity) }) }}
+					</NcButton>
+				</div>
+			</NcSettingsSection>
+
 			<NcSettingsSection :name="t('interspace', 'Resource types')" :description="t('interspace', 'Types such as room or vehicle help users to find resources.')">
 				<CatalogList kind="type" />
 			</NcSettingsSection>
@@ -329,6 +395,7 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 
 		<ScheduleEditor v-if="scheduleEditor" v-bind="scheduleEditor" @close="scheduleEditor = null" />
 		<ResourceEditor v-if="resourceEditor" v-bind="resourceEditor" @close="resourceEditor = null" />
+		<AttributeEditor v-if="attributeEditor" v-bind="attributeEditor" @close="attributeEditor = null" />
 		<AccessoryEditor v-if="accessoryEditor" v-bind="accessoryEditor" @close="accessoryEditor = null" />
 		<BlackoutEditor
 			v-if="blackoutEditor"

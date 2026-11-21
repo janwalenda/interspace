@@ -11,6 +11,8 @@ namespace OCA\Interspace\Tests\Unit\Db;
 
 use OCA\Interspace\Db\Accessory;
 use OCA\Interspace\Db\AdminAssignment;
+use OCA\Interspace\Db\Attribute;
+use OCA\Interspace\Db\AttributeValue;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\CalendarToken;
 use OCA\Interspace\Db\Participant;
@@ -24,7 +26,10 @@ use OCA\Interspace\Db\Schedule;
 use OCA\Interspace\Db\SeriesAccessory;
 use OCA\Interspace\Db\SeriesResource;
 use OCA\Interspace\Db\Slot;
+use OCA\Interspace\Domain\Attribute\AttributeDefinition;
 use OCA\Interspace\Domain\Enum\AdminScope;
+use OCA\Interspace\Domain\Enum\AttributeEntity;
+use OCA\Interspace\Domain\Enum\AttributeType;
 use OCA\Interspace\Domain\Enum\CalendarTokenScope;
 use OCA\Interspace\Domain\Enum\IsoWeekday;
 use OCA\Interspace\Domain\Enum\ParticipantRole;
@@ -33,6 +38,7 @@ use OCA\Interspace\Domain\Enum\PrincipalType;
 use OCA\Interspace\Domain\Enum\ReservationStatus;
 use OCA\Interspace\Domain\Enum\ResourceStatus;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -53,6 +59,11 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(Accessory::class)]
 #[CoversClass(ResourceAccessory::class)]
 #[CoversClass(SeriesAccessory::class)]
+#[CoversClass(Attribute::class)]
+#[CoversClass(AttributeValue::class)]
+#[UsesClass(AttributeDefinition::class)]
+#[UsesClass(AttributeEntity::class)]
+#[UsesClass(AttributeType::class)]
 final class EntityTest extends TestCase {
 	public function testNewEntitiesPersistNotNullDefaultsButLoadedEntitiesStartClean(): void {
 		$fresh = new Permission();
@@ -84,6 +95,31 @@ final class EntityTest extends TestCase {
 		self::assertSame(1, $booked->getAccessoryId());
 		self::assertSame(2, $booked->getQuantity());
 		self::assertSame(['seriesId' => true, 'accessoryId' => true, 'quantity' => true], (new SeriesAccessory())->getUpdatedFields());
+	}
+
+	public function testAttributesKeepOptionsAsJsonAndBuildDefinitions(): void {
+		$attribute = Attribute::fromRow(['id' => '4', 'entity' => '1', 'type' => '3', 'label' => 'Catering', 'required' => '1', 'pattern' => null, 'options' => '["Coffee","Lunch"]', 'admin_only' => '0', 'sort_order' => '2']);
+		self::assertSame(AttributeEntity::Reservation, $attribute->getAttributeEntity());
+		self::assertSame(AttributeType::Select, $attribute->getAttributeType());
+		self::assertSame(['Coffee', 'Lunch'], $attribute->getOptionList());
+		self::assertSame(2, $attribute->getSortOrder());
+		self::assertEquals(new AttributeDefinition(4, 'Catering', AttributeType::Select, true, null, ['Coffee', 'Lunch'], false), $attribute->definition());
+
+		$fresh = new Attribute();
+		$fresh->setAttributeEntity(AttributeEntity::ResourceType);
+		$fresh->setAttributeType(AttributeType::Text);
+		$fresh->setOptionList(['Grüne Wiese']);
+		self::assertSame('["Grüne Wiese"]', $fresh->getOptions());
+		$fresh->setOptionList([]);
+		self::assertNull($fresh->getOptions());
+		self::assertSame([], $fresh->getOptionList());
+		self::assertSame(AttributeEntity::ResourceType->value, $fresh->getEntity());
+
+		$value = AttributeValue::fromRow(['id' => '1', 'attribute_id' => '4', 'entity_id' => '9', 'value' => 'Lunch']);
+		self::assertSame(4, $value->getAttributeId());
+		self::assertSame(9, $value->getEntityId());
+		self::assertSame('Lunch', $value->getValue());
+		self::assertSame(['attributeId' => true, 'entityId' => true, 'value' => true], (new AttributeValue())->getUpdatedFields());
 	}
 
 	public function testScheduleDefaultsAndCasting(): void {

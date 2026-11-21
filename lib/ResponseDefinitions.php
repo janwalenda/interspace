@@ -26,6 +26,20 @@ namespace OCA\Interspace;
  *     violations?: list<InterspaceViolation>,
  * }
  *
+ * @psalm-type InterspaceAttributeValues = array<int, string|bool>
+ *
+ * @psalm-type InterspaceAttribute = array{
+ *     id: int,
+ *     entity: string,
+ *     type: string,
+ *     label: string,
+ *     required: bool,
+ *     pattern: string|null,
+ *     options: list<string>,
+ *     adminOnly: bool,
+ *     sortOrder: int,
+ * }
+ *
  * @psalm-type InterspaceSlot = array{
  *     weekday: int|null,
  *     startMinute: int,
@@ -74,6 +88,7 @@ namespace OCA\Interspace;
  *     sortOrder: int|null,
  *     access: string|null,
  *     isAdmin: bool,
+ *     attributes: InterspaceAttributeValues,
  * }
  *
  * @psalm-type InterspacePermission = array{
@@ -86,6 +101,7 @@ namespace OCA\Interspace;
  *     id: int,
  *     name: string,
  *     description: string|null,
+ *     attributes: InterspaceAttributeValues,
  * }
  *
  * @psalm-type InterspaceResourceGroup = array{
@@ -126,6 +142,7 @@ namespace OCA\Interspace;
  *     invitees: list<string>,
  *     guests: list<array{email: string, name: string|null}>,
  *     accessories: list<array{id: int, quantity: int}>,
+ *     attributes: InterspaceAttributeValues,
  *     canEdit: bool,
  *     displayNames: array<string, string>,
  * }

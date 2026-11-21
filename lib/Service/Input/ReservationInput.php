@@ -34,6 +34,7 @@ final readonly class ReservationInput {
 	 * @param list<string> $invitees Nextcloud user ids invited
 	 * @param list<GuestInput> $guests external guests
 	 * @param list<AccessoryQuantity> $accessories accessories booked for every occurrence
+	 * @param array<array-key, mixed>|null $attributes custom attribute values, checked by the service; null keeps the stored ones
 	 */
 	public function __construct(
 		public array $resourceIds,
@@ -46,6 +47,7 @@ final readonly class ReservationInput {
 		public array $invitees,
 		public array $guests,
 		public array $accessories = [],
+		public ?array $attributes = null,
 	) {
 	}
 
@@ -53,7 +55,7 @@ final readonly class ReservationInput {
 	 * The same reservation without recurrence, for changing a single occurrence.
 	 */
 	public function withoutRecurrence(): self {
-		return new self($this->resourceIds, $this->title, $this->description, $this->start, $this->end, null, $this->participants, $this->invitees, $this->guests, $this->accessories);
+		return new self($this->resourceIds, $this->title, $this->description, $this->start, $this->end, null, $this->participants, $this->invitees, $this->guests, $this->accessories, $this->attributes);
 	}
 
 	/**
@@ -62,7 +64,7 @@ final readonly class ReservationInput {
 	 * @param list<AccessoryQuantity> $accessories
 	 */
 	public function withAccessories(array $accessories): self {
-		return new self($this->resourceIds, $this->title, $this->description, $this->start, $this->end, $this->recurrence, $this->participants, $this->invitees, $this->guests, $accessories);
+		return new self($this->resourceIds, $this->title, $this->description, $this->start, $this->end, $this->recurrence, $this->participants, $this->invitees, $this->guests, $accessories, $this->attributes);
 	}
 
 	/**
@@ -155,9 +157,11 @@ final readonly class ReservationInput {
 			}
 		}
 
+		$attributes = $input->optionalObject('attributes');
+
 		$input->throwIfInvalid();
 		// Guaranteed by the checks above, which would have recorded errors otherwise.
 		assert($resourceIds !== [] && $start !== null && $end !== null);
-		return new self($resourceIds, $title, $description, $start, $end, $recurrence, $participants, $invitees, $guests, $accessories);
+		return new self($resourceIds, $title, $description, $start, $end, $recurrence, $participants, $invitees, $guests, $accessories, $attributes);
 	}
 }

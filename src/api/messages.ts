@@ -26,7 +26,9 @@ export function errorText(error: ValidationError): string {
 		case 'end_before_start': return t('interspace', 'The end must be after the start')
 		case 'invalid_email': return t('interspace', 'Enter a valid email address')
 		case 'invalid_recurrence': return t('interspace', 'Check the repetition: it needs an end and an interval between 1 and 99')
-		case 'duplicate': return t('interspace', 'This person is listed more than once')
+		case 'duplicate': return error.field.startsWith('options')
+			? t('interspace', 'This option is listed more than once')
+			: t('interspace', 'This person is listed more than once')
 		case 'owner_as_participant': return t('interspace', 'You take part anyway and do not need to add yourself')
 		case 'mixed_schedules': return t('interspace', 'All resources must belong to the same schedule')
 		case 'min_greater_than_max': return t('interspace', 'The maximum must not be smaller than the minimum')
@@ -34,12 +36,20 @@ export function errorText(error: ValidationError): string {
 		case 'unknown_timezone': return t('interspace', 'Unknown time zone')
 		case 'overlapping_slots': return t('interspace', 'Time slots must not overlap')
 		case 'invalid_slot': return t('interspace', 'A time slot must end after it starts')
+		case 'pattern_mismatch': return t('interspace', 'This value does not have the expected format')
+		case 'invalid_option': return t('interspace', 'Choose one of the options')
+		case 'invalid_date': return t('interspace', 'Enter a valid date')
+		case 'line_break': return t('interspace', 'Enter a single line')
+		case 'invalid_pattern': return t('interspace', 'This is not a valid regular expression')
+		case 'options_required': return t('interspace', 'Enter at least one option')
+		case 'immutable': return t('interspace', 'This cannot be changed anymore')
 		case 'cycle': return t('interspace', 'A group cannot be placed inside itself or one of its subgroups')
 		case 'unknown_user':
 		case 'unknown_group':
 		case 'unknown_principal': return t('interspace', 'This user or group does not exist')
 		case 'unknown_resource':
 		case 'unknown_accessory':
+		case 'unknown_attribute':
 		case 'unknown_parent':
 		case 'unknown_reference':
 		case 'unknown_scope': return t('interspace', 'This entry does not exist anymore')

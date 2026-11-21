@@ -4,7 +4,7 @@
 -->
 <script setup lang="ts">
 import type { NcSelectUsersModel } from '@nextcloud/vue/components/NcSelectUsers'
-import type { Accessory, ChangeScope, Reservation, Resource, RuleViolation, Schedule } from '../api/types.ts'
+import type { Accessory, Attribute, ChangeScope, Reservation, Resource, RuleViolation, Schedule } from '../api/types.ts'
 import type { ReservationForm } from '../reservation/form.ts'
 
 import { t } from '@nextcloud/l10n'
@@ -18,10 +18,12 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSelectUsers from '@nextcloud/vue/components/NcSelectUsers'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import AttributeFields from './AttributeFields.vue'
 import RepeatFields from './RepeatFields.vue'
 import ScopePicker from './ScopePicker.vue'
 import { api, ApiError } from '../api/client.ts'
 import { failureText, violationText } from '../api/messages.ts'
+import { attributeErrors, attributesFor } from '../attributes.ts'
 import { offeredAccessories, quantityLimits, withRequiredQuantities } from '../reservation/accessories.ts'
 import { fieldErrors, formOf, isEmail, newForm, toInput } from '../reservation/form.ts'
 import { dateToWall, wallToDate } from '../utils/dates.ts'
@@ -39,6 +41,8 @@ const props = defineProps<{
 	resources: Resource[]
 	/** all accessories */
 	accessories?: Accessory[]
+	/** all custom attributes */
+	attributes?: Attribute[]
 	/** the free slot to book, for a new reservation */
 	slot?: { resourceId: number, start: string, end: string }
 	/** the reservation to change */
@@ -56,6 +60,7 @@ const form = ref<ReservationForm>(props.reservation
 const scope = ref<ChangeScope>('this')
 const saving = ref(false)
 const errors = ref<Record<string, string>>({})
+const fieldErrorsByAttribute = ref<Record<number, string>>({})
 const violations = ref<RuleViolation[]>([])
 const failure = ref<string | null>(null)
 const guestEmail = ref('')
@@ -110,6 +115,9 @@ function accessoryHint(accessory: Accessory, limits: { min: number, max: number 
 	]
 	return hints.filter((hint) => hint !== null).join(', ')
 }
+
+// Administrators of a booked resource also see and change admin-only attributes.
+const shownAttributes = computed(() => attributesFor(props.attributes ?? [], 'reservation', props.resources.some((resource) => resource.isAdmin && form.value.resourceIds.includes(resource.id))))
 
 const needsApproval = computed(() => props.resources.some((resource) => form.value.resourceIds.includes(resource.id) && resource.requiresApproval && !resource.isAdmin))
 
@@ -206,10 +214,11 @@ function removeGuest(email: string): void {
 async function save(): Promise<void> {
 	saving.value = true
 	errors.value = {}
+	fieldErrorsByAttribute.value = {}
 	violations.value = []
 	failure.value = null
 	try {
-		const input = toInput(form.value, props.schedule.timezone, allAccessories.value)
+		const input = toInput(form.value, props.schedule.timezone, allAccessories.value, shownAttributes.value)
 		const saved = props.reservation
 			? await api.updateReservation(props.reservation.id, isSeries.value ? scope.value : 'this', input)
 			: await api.createReservation(input)
@@ -217,6 +226,7 @@ async function save(): Promise<void> {
 	} catch (error) {
 		if (error instanceof ApiError && (error.body?.errors?.length ?? 0) > 0) {
 			errors.value = fieldErrors(error.body)
+			fieldErrorsByAttribute.value = attributeErrors(error.body)
 		} else if (error instanceof ApiError && (error.body?.violations?.length ?? 0) > 0) {
 			violations.value = error.body?.violations ?? []
 		} else {
@@ -307,6 +317,8 @@ async function save(): Promise<void> {
 				v-model="form.description"
 				:label="t('interspace', 'Description')"
 				resize="vertical" />
+
+			<AttributeFields v-model="form.attributes" :attributes="shownAttributes" :errors="fieldErrorsByAttribute" />
 
 			<NcSelectUsers
 				v-model="selectedParticipants"

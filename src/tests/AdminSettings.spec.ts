@@ -12,13 +12,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import AccessoryEditor from '../components/admin/AccessoryEditor.vue'
 import AdminSettings from '../components/admin/AdminSettings.vue'
+import AttributeEditor from '../components/admin/AttributeEditor.vue'
 import BlackoutEditor from '../components/admin/BlackoutEditor.vue'
 import GroupPicker from '../components/admin/GroupPicker.vue'
 import ResourceEditor from '../components/admin/ResourceEditor.vue'
 import ScheduleEditor from '../components/admin/ScheduleEditor.vue'
 import { generateSlots } from '../admin/forms.ts'
 import { useAdminStore } from '../stores/admin.ts'
-import { accessory, resource, schedule } from './fixtures/data.ts'
+import { accessory, attribute, resource, schedule } from './fixtures/data.ts'
 
 const api = vi.hoisted(() => ({
 	schedules: vi.fn(),
@@ -38,6 +39,8 @@ const api = vi.hoisted(() => ({
 	deleteBlackout: vi.fn(),
 	accessories: vi.fn(),
 	deleteAccessory: vi.fn(),
+	attributes: vi.fn(),
+	deleteAttribute: vi.fn(),
 }))
 const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn(), showConfirmation: vi.fn() }))
 vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
@@ -79,6 +82,10 @@ describe('AdminSettings', () => {
 		api.settings.mockResolvedValue({ pendingBlocksSlots: true })
 		api.adminGroups.mockResolvedValue({ scope: 'app', scopeId: null, groups: ['facility'] })
 		api.permissions.mockResolvedValue([])
+		api.attributes.mockResolvedValue([
+			attribute({ required: true }),
+			attribute({ id: 4, entity: 'resource', type: 'select', label: 'Floor', options: ['Ground'], adminOnly: true }),
+		])
 		api.accessories.mockResolvedValue([
 			accessory({ name: 'Beamer', quantity: 2, resources: [{ resourceId: 10, minQuantity: null, maxQuantity: 1 }] }),
 			accessory({ id: 8, name: 'Flip chart' }),
@@ -227,5 +234,29 @@ describe('AdminSettings', () => {
 		await clickLabelled(page, 'Delete Flip chart')
 		expect(api.deleteAccessory).toHaveBeenCalledWith(8)
 		expect(page.text()).not.toContain('Flip chart')
+	})
+
+	it('lists custom fields per entity and opens their editor', async () => {
+		api.deleteAttribute.mockResolvedValue(undefined)
+		const page = await mountPage()
+
+		expect(page.text()).toContain('Custom fields')
+		expect(page.text()).toContain('Single line of text, required')
+		expect(page.text()).toContain('Selection list, only administrators')
+		expect(page.text()).toContain('No fields yet.')
+
+		await clickLabelled(page, 'Edit Floor')
+		expect(page.findComponent(AttributeEditor).props('attribute')).toMatchObject({ id: 4 })
+		page.findComponent(AttributeEditor).vm.$emit('close')
+		await flushPromises()
+
+		await page.findAll('button').find((button) => button.text() === 'Add field for Resource types')?.trigger('click')
+		await flushPromises()
+		expect(page.findComponent(AttributeEditor).props('entity')).toBe('resource_type')
+
+		dialogs.showConfirmation.mockResolvedValueOnce(true)
+		await clickLabelled(page, 'Delete Cost center')
+		expect(api.deleteAttribute).toHaveBeenCalledWith(3)
+		expect(page.text()).not.toContain('Cost center')
 	})
 })

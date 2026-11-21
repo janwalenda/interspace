@@ -3,6 +3,8 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
+import type { AttributeValues } from '../../api/types.ts'
+
 import { mdiDelete, mdiPencil, mdiPlus } from '@mdi/js'
 import { showConfirmation, showError } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
@@ -12,7 +14,10 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import AttributeFields from '../AttributeFields.vue'
+import { ApiError } from '../../api/client.ts'
 import { failureText } from '../../api/messages.ts'
+import { attributeErrors, attributeInput, attributesFor } from '../../attributes.ts'
 import { useAdminStore } from '../../stores/admin.ts'
 
 interface Entry {
@@ -20,6 +25,7 @@ interface Entry {
 	name: string
 	detail: string | null
 	parentId: number | null
+	attributes: AttributeValues
 }
 
 const props = defineProps<{
@@ -28,17 +34,20 @@ const props = defineProps<{
 }>()
 
 const admin = useAdminStore()
-const editing = ref<{ id: number | null, name: string, description: string, parentId: number | null } | null>(null)
+const editing = ref<{ id: number | null, name: string, description: string, parentId: number | null, attributes: AttributeValues } | null>(null)
 const error = ref('')
+const errorsByAttribute = ref<Record<number, string>>({})
+const typeAttributes = computed(() => props.kind === 'type' ? attributesFor(admin.attributes, 'resource_type', true) : [])
 const saving = ref(false)
 
 const entries = computed<Entry[]>(() => (props.kind === 'type'
-	? admin.types.map((type) => ({ id: type.id, name: type.name, detail: type.description, parentId: null }))
+	? admin.types.map((type) => ({ id: type.id, name: type.name, detail: type.description, parentId: null, attributes: type.attributes }))
 	: admin.groups.map((group) => ({
 			id: group.id,
 			name: group.name,
 			detail: admin.groups.find((parent) => parent.id === group.parentId)?.name ?? null,
 			parentId: group.parentId,
+			attributes: {},
 		}))).sort((a, b) => a.name.localeCompare(b.name)))
 
 const labels = computed(() => props.kind === 'type'
@@ -63,9 +72,10 @@ const selectedParent = computed({
  */
 function edit(entry?: Entry): void {
 	error.value = ''
+	errorsByAttribute.value = {}
 	editing.value = entry
-		? { id: entry.id, name: entry.name, description: props.kind === 'type' ? entry.detail ?? '' : '', parentId: entry.parentId }
-		: { id: null, name: '', description: '', parentId: null }
+		? { id: entry.id, name: entry.name, description: props.kind === 'type' ? entry.detail ?? '' : '', parentId: entry.parentId, attributes: { ...entry.attributes } }
+		: { id: null, name: '', description: '', parentId: null, attributes: {} }
 }
 
 /**
@@ -75,17 +85,18 @@ async function save(): Promise<void> {
 	if (!editing.value) {
 		return
 	}
-	const { id, name, description, parentId } = editing.value
+	const { id, name, description, parentId, attributes } = editing.value
 	saving.value = true
 	try {
 		if (props.kind === 'type') {
-			await admin.saveType(id, name.trim(), description.trim() === '' ? null : description.trim())
+			await admin.saveType(id, name.trim(), description.trim() === '' ? null : description.trim(), attributeInput(attributes, typeAttributes.value))
 		} else {
 			await admin.saveGroup(id, name.trim(), parentId)
 		}
 		editing.value = null
 	} catch (caught) {
-		error.value = failureText(caught, t('interspace', 'Could not save'))
+		errorsByAttribute.value = caught instanceof ApiError ? attributeErrors(caught.body) : {}
+		error.value = Object.keys(errorsByAttribute.value).length > 0 ? '' : failureText(caught, t('interspace', 'Could not save'))
 	} finally {
 		saving.value = false
 	}
@@ -159,7 +170,10 @@ async function remove(entry: Entry): Promise<void> {
 					:error="error !== ''"
 					:helperText="error"
 					required />
-				<NcTextField v-if="kind === 'type'" v-model="editing.description" :label="t('interspace', 'Description')" />
+				<template v-if="kind === 'type'">
+					<NcTextField v-model="editing.description" :label="t('interspace', 'Description')" />
+					<AttributeFields v-model="editing.attributes" :attributes="typeAttributes" :errors="errorsByAttribute" />
+				</template>
 				<NcSelect
 					v-else
 					v-model="selectedParent"

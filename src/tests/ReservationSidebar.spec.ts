@@ -8,7 +8,7 @@ import type { DOMWrapper, VueWrapper } from '@vue/test-utils'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReservationSidebar from '../components/ReservationSidebar.vue'
-import { accessory, occupancy, reservation, resource } from './fixtures/data.ts'
+import { accessory, attribute, occupancy, reservation, resource } from './fixtures/data.ts'
 
 const api = vi.hoisted(() => ({ reservation: vi.fn(), deleteReservation: vi.fn(), approveReservation: vi.fn(), rejectReservation: vi.fn() }))
 const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn() }))
@@ -45,6 +45,19 @@ describe('ReservationSidebar', () => {
 
 		expect(wrapper.text()).toContain('Accessories')
 		expect(wrapper.text()).toContain('2 × Projector')
+	})
+
+	it('lists the custom attributes the server sends', async () => {
+		api.reservation.mockResolvedValue(reservation({ attributes: { 3: 'AB-123', 4: true, 5: 'Line 1\nLine 2' } }))
+		const attributes = [attribute(), attribute({ id: 4, label: 'Recorded', type: 'checkbox' }), attribute({ id: 5, label: 'Agenda', type: 'multiline' }), attribute({ id: 6, label: 'Unset' })]
+
+		const wrapper = mount(ReservationSidebar, { props: { occupancy: occupancy(), resources: [resource()], timeZone: 'Europe/Berlin', attributes } })
+		await flushPromises()
+
+		const terms = wrapper.findAll('.reservation-sidebar__attributes dt').map((term) => term.text())
+		expect(terms).toEqual(['Agenda', 'Cost center', 'Recorded'])
+		expect(wrapper.find('.reservation-sidebar__attributes').text()).toContain('AB-123')
+		expect(wrapper.find('.reservation-sidebar__attributes').text()).toContain('Yes')
 	})
 
 	it('only shows that the time is booked when details are hidden', async () => {

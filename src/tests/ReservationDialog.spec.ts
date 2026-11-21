@@ -4,7 +4,7 @@
  */
 
 import type { VueWrapper } from '@vue/test-utils'
-import type { Accessory, Reservation, Resource } from '../api/types.ts'
+import type { Accessory, Attribute, Reservation, Resource } from '../api/types.ts'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +13,7 @@ import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNa
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSelectUsers from '@nextcloud/vue/components/NcSelectUsers'
 import ReservationDialog from '../components/ReservationDialog.vue'
-import { accessory, reservation, resource, schedule } from './fixtures/data.ts'
+import { accessory, attribute, reservation, resource, schedule } from './fixtures/data.ts'
 
 const api = vi.hoisted(() => ({ createReservation: vi.fn(), updateReservation: vi.fn(), searchUsers: vi.fn() }))
 vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
@@ -30,8 +30,9 @@ let wrapper: VueWrapper | null = null
  * @param props.slot free slot to book
  * @param props.reservation reservation to change
  * @param props.accessories all accessories
+ * @param props.attributes all custom attributes
  */
-async function open(props: { resources?: Resource[], slot?: typeof SLOT, reservation?: Reservation, accessories?: Accessory[] }): Promise<VueWrapper> {
+async function open(props: { resources?: Resource[], slot?: typeof SLOT, reservation?: Reservation, accessories?: Accessory[], attributes?: Attribute[] }): Promise<VueWrapper> {
 	wrapper = mount(ReservationDialog, { attachTo: document.body, props: { schedule, resources: [resource()], ...props } })
 	await flushPromises()
 	return wrapper
@@ -109,6 +110,7 @@ describe('ReservationDialog', () => {
 			invitees: [],
 			guests: [{ email: 'guest@example.com', name: null }],
 			accessories: [],
+			attributes: {},
 		})
 		expect(dialog.emitted('saved')).toEqual([[created]])
 	})
@@ -145,6 +147,33 @@ describe('ReservationDialog', () => {
 		wrapper?.unmount()
 		await open({ slot: SLOT })
 		expect(document.body.textContent).not.toContain('Accessories')
+	})
+
+	it('fills in custom attributes and shows their errors', async () => {
+		const { ApiError } = await import('../api/client.ts')
+		api.createReservation.mockRejectedValue(new ApiError('Invalid input', 400, {
+			message: 'Invalid input',
+			errors: [{ field: 'attributes.3', code: 'pattern_mismatch', message: 'x' }],
+		}))
+		const attributes = [attribute({ required: true }), attribute({ id: 4, label: 'Internal note', adminOnly: true }), attribute({ id: 5, entity: 'resource', label: 'Seats' })]
+		await open({ slot: SLOT, attributes })
+
+		expect(document.body.textContent).not.toContain('Internal note')
+		expect(document.body.textContent).not.toContain('Seats')
+		const costCenter = input('Cost center (required)')
+		costCenter.value = 'ab'
+		costCenter.dispatchEvent(new Event('input'))
+		await flushPromises()
+		await submit()
+
+		expect(api.createReservation).toHaveBeenCalledWith(expect.objectContaining({ attributes: { 3: 'ab' } }))
+		expect(document.body.textContent).toContain('This value does not have the expected format')
+	})
+
+	it('shows admin-only attributes to administrators of the resource', async () => {
+		await open({ reservation: reservation({ attributes: { 4: 'Invoice sent' } }), resources: [resource({ isAdmin: true })], attributes: [attribute({ id: 4, label: 'Internal note', adminOnly: true })] })
+
+		expect(input('Internal note').value).toBe('Invoice sent')
 	})
 
 	it('rejects implausible guest addresses before sending', async () => {

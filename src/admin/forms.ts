@@ -108,6 +108,7 @@ export function newResource(scheduleId: number): ResourceInput {
 		requiresApproval: false,
 		color: null,
 		sortOrder: null,
+		attributes: {},
 	}
 }
 
@@ -119,7 +120,7 @@ export function newResource(scheduleId: number): ResourceInput {
 export function resourceInputOf(resource: Resource): ResourceInput {
 	const { id, access, isAdmin, ...input } = resource
 	void [id, access, isAdmin]
-	return { ...input }
+	return { ...input, attributes: { ...input.attributes } }
 }
 
 /**

@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Accessory, ApiErrorBody, Guest, RecurrenceInput, RecurrenceType, Reservation, ReservationInput } from '../api/types.ts'
+import type { Accessory, ApiErrorBody, Attribute, AttributeValues, Guest, RecurrenceInput, RecurrenceType, Reservation, ReservationInput } from '../api/types.ts'
 
 import { errorText } from '../api/messages.ts'
+import { attributeInput } from '../attributes.ts'
 import { addDays, wallTime, zonedIso } from '../utils/dates.ts'
 import { bookedAccessories } from './accessories.ts'
 
@@ -44,6 +45,7 @@ export interface ReservationForm {
 	guests: Guest[]
 	/** quantities keyed by accessory ID */
 	accessories: Record<number, number>
+	attributes: AttributeValues
 }
 
 /**
@@ -86,6 +88,7 @@ export function newForm(resourceId: number, start: string, end: string, timeZone
 		invitees: [],
 		guests: [],
 		accessories: {},
+		attributes: {},
 	}
 }
 
@@ -108,6 +111,7 @@ export function formOf(reservation: Reservation, timeZone: string): ReservationF
 		invitees: [...reservation.invitees],
 		guests: reservation.guests.map((guest) => ({ ...guest })),
 		accessories: Object.fromEntries(reservation.accessories.map((booked) => [booked.id, booked.quantity])),
+		attributes: { ...reservation.attributes },
 	}
 }
 
@@ -175,8 +179,9 @@ export function recurrenceOf(repeat: RepeatForm): RecurrenceInput | null {
  * @param form the dialog's state
  * @param timeZone the schedule's time zone
  * @param accessories all accessories
+ * @param attributes the reservation attributes shown in the form
  */
-export function toInput(form: ReservationForm, timeZone: string, accessories: Accessory[] = []): ReservationInput {
+export function toInput(form: ReservationForm, timeZone: string, accessories: Accessory[] = [], attributes: Attribute[] = []): ReservationInput {
 	const description = form.description.trim()
 	return {
 		resourceIds: [...form.resourceIds],
@@ -189,6 +194,7 @@ export function toInput(form: ReservationForm, timeZone: string, accessories: Ac
 		invitees: [...form.invitees],
 		guests: form.guests.map((guest) => ({ ...guest })),
 		accessories: bookedAccessories(form.accessories, accessories, form.resourceIds),
+		attributes: attributeInput(form.attributes, attributes),
 	}
 }
 

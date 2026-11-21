@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Accessory, Me, Resource, Schedule } from '../api/types.ts'
+import type { Accessory, Attribute, Me, Resource, Schedule } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
@@ -17,21 +17,23 @@ export const useCatalogStore = defineStore('catalog', () => {
 	const schedules = ref<Schedule[]>([])
 	const resources = ref<Resource[]>([])
 	const accessories = ref<Accessory[]>([])
+	const attributes = ref<Attribute[]>([])
 	const loading = ref(false)
 	const loaded = ref(false)
 
 	/**
-	 * Load the current user, schedules, visible resources and accessories.
+	 * Load the current user, schedules, visible resources, accessories and custom attributes.
 	 *
 	 */
 	async function load(): Promise<void> {
 		loading.value = true
 		try {
-			const [user, scheduleList, resourceList, accessoryList] = await Promise.all([api.me(), api.schedules(), api.resources(), api.accessories()])
+			const [user, scheduleList, resourceList, accessoryList, attributeList] = await Promise.all([api.me(), api.schedules(), api.resources(), api.accessories(), api.attributes()])
 			me.value = user
 			schedules.value = scheduleList
 			resources.value = resourceList
 			accessories.value = accessoryList
+			attributes.value = attributeList
 			loaded.value = true
 		} finally {
 			loading.value = false
@@ -58,5 +60,5 @@ export const useCatalogStore = defineStore('catalog', () => {
 
 	const isAppAdmin = computed(() => me.value?.isAppAdmin ?? false)
 
-	return { me, schedules, resources, accessories, loading, loaded, isAppAdmin, load, resourcesOf, resource }
+	return { me, schedules, resources, accessories, attributes, loading, loaded, isAppAdmin, load, resourcesOf, resource }
 })
