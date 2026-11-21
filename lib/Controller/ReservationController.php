@@ -129,6 +129,7 @@ final class ReservationController extends OCSController {
 	 * @param list<string> $participants Nextcloud user ids taking part
 	 * @param list<string> $invitees Nextcloud user ids to invite
 	 * @param list<array{email: string, name?: string|null}> $guests External guests
+	 * @param list<array{id: int, quantity: int}> $accessories Accessories to book for every occurrence
 	 * @return DataResponse<Http::STATUS_CREATED, InterspaceReservation, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_CONFLICT, InterspaceError, array{}>
 	 *
 	 * 201: Reservation created; status "pending" if a resource needs approval
@@ -148,6 +149,7 @@ final class ReservationController extends OCSController {
 		array $participants = [],
 		array $invitees = [],
 		array $guests = [],
+		array $accessories = [],
 	): DataResponse {
 		try {
 			$user = $this->userContext->user();
@@ -155,6 +157,7 @@ final class ReservationController extends OCSController {
 				'resourceIds' => $resourceIds, 'title' => $title, 'start' => $start, 'end' => $end,
 				'description' => $description, 'recurrence' => $recurrence,
 				'participants' => $participants, 'invitees' => $invitees, 'guests' => $guests,
+				'accessories' => $accessories,
 			]);
 			$snapshot = $this->service->create($user, $input);
 			return new DataResponse($this->serializer->reservation($snapshot->reservations[0], $snapshot, true), Http::STATUS_CREATED);
@@ -181,6 +184,7 @@ final class ReservationController extends OCSController {
 	 * @param list<string> $participants Nextcloud user ids taking part
 	 * @param list<string> $invitees Nextcloud user ids to invite
 	 * @param list<array{email: string, name?: string|null}> $guests External guests
+	 * @param list<array{id: int, quantity: int}> $accessories Accessories to book for every occurrence
 	 * @return DataResponse<Http::STATUS_OK, InterspaceReservation, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
 	 *
 	 * 200: Reservation changed; returns the resulting series
@@ -203,6 +207,7 @@ final class ReservationController extends OCSController {
 		array $participants = [],
 		array $invitees = [],
 		array $guests = [],
+		array $accessories = [],
 	): DataResponse {
 		try {
 			$user = $this->userContext->user();
@@ -211,6 +216,7 @@ final class ReservationController extends OCSController {
 				'resourceIds' => $resourceIds, 'title' => $title, 'start' => $start, 'end' => $end,
 				'description' => $description, 'recurrence' => $recurrence,
 				'participants' => $participants, 'invitees' => $invitees, 'guests' => $guests,
+				'accessories' => $accessories,
 			]);
 			$snapshot = $this->service->update($user, $id, $changeScope, $input);
 			return new DataResponse($this->serializer->reservation($snapshot->reservations[0], $snapshot, true));

@@ -92,16 +92,4 @@ final class ReservationMapper extends BaseMapper {
 	public function deleteBySeries(int $seriesId): int {
 		return $this->deleteWhereInt('series_id', $seriesId);
 	}
-
-	/**
-	 * @param array<array-key, mixed> $row
-	 */
-	private static function intColumn(array $row, string $column): int {
-		// Drivers return integers as int or numeric string depending on platform and settings.
-		$value = filter_var($row[$column] ?? null, FILTER_VALIDATE_INT);
-		if ($value === false) {
-			throw new \UnexpectedValueException("Column {$column} is not an integer");
-		}
-		return $value;
-	}
 }

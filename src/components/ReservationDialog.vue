@@ -4,11 +4,11 @@
 -->
 <script setup lang="ts">
 import type { NcSelectUsersModel } from '@nextcloud/vue/components/NcSelectUsers'
-import type { ChangeScope, Reservation, Resource, RuleViolation, Schedule } from '../api/types.ts'
+import type { Accessory, ChangeScope, Reservation, Resource, RuleViolation, Schedule } from '../api/types.ts'
 import type { ReservationForm } from '../reservation/form.ts'
 
 import { t } from '@nextcloud/l10n'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNative'
@@ -22,6 +22,7 @@ import RepeatFields from './RepeatFields.vue'
 import ScopePicker from './ScopePicker.vue'
 import { api, ApiError } from '../api/client.ts'
 import { failureText, violationText } from '../api/messages.ts'
+import { offeredAccessories, quantityLimits, withRequiredQuantities } from '../reservation/accessories.ts'
 import { fieldErrors, formOf, isEmail, newForm, toInput } from '../reservation/form.ts'
 import { dateToWall, wallToDate } from '../utils/dates.ts'
 
@@ -36,6 +37,8 @@ const props = defineProps<{
 	schedule: Schedule
 	/** resources of the schedule */
 	resources: Resource[]
+	/** all accessories */
+	accessories?: Accessory[]
 	/** the free slot to book, for a new reservation */
 	slot?: { resourceId: number, start: string, end: string }
 	/** the reservation to change */
@@ -73,6 +76,41 @@ const selectedResources = computed<ResourceOption[]>({
 		form.value.resourceIds = options.map((option) => option.id)
 	},
 })
+const allAccessories = computed(() => props.accessories ?? [])
+const accessoryFields = computed(() => offeredAccessories(allAccessories.value, form.value.resourceIds)
+	.map((accessory) => ({ accessory, limits: quantityLimits(accessory, form.value.resourceIds) })))
+
+// Resources may require a minimum number of an accessory; preselect it.
+watch(() => form.value.resourceIds, (resourceIds) => {
+	form.value.accessories = withRequiredQuantities(form.value.accessories, allAccessories.value, resourceIds)
+}, { immediate: !props.reservation })
+
+/**
+ * @param id ID of the accessory
+ * @param value the entered quantity
+ */
+function setQuantity(id: number, value: string | number): void {
+	const quantity = Number(value)
+	form.value.accessories = { ...form.value.accessories, [id]: Number.isInteger(quantity) && quantity > 0 ? quantity : 0 }
+}
+
+/**
+ * The limits of an accessory as a hint below its field.
+ *
+ * @param accessory the accessory
+ * @param limits what the selected resources allow
+ * @param limits.min required quantity
+ * @param limits.max largest quantity, or null
+ */
+function accessoryHint(accessory: Accessory, limits: { min: number, max: number | null }): string {
+	const hints = [
+		accessory.quantity === null ? null : t('interspace', '{count} in stock', { count: accessory.quantity }),
+		limits.min > 0 ? t('interspace', 'at least {count}', { count: limits.min }) : null,
+		limits.max !== null && limits.max !== accessory.quantity ? t('interspace', 'at most {count}', { count: limits.max }) : null,
+	]
+	return hints.filter((hint) => hint !== null).join(', ')
+}
+
 const needsApproval = computed(() => props.resources.some((resource) => form.value.resourceIds.includes(resource.id) && resource.requiresApproval && !resource.isAdmin))
 
 const knownNames = ref<Record<string, string>>({ ...(props.reservation?.displayNames ?? {}) })
@@ -171,7 +209,7 @@ async function save(): Promise<void> {
 	violations.value = []
 	failure.value = null
 	try {
-		const input = toInput(form.value, props.schedule.timezone)
+		const input = toInput(form.value, props.schedule.timezone, allAccessories.value)
 		const saved = props.reservation
 			? await api.updateReservation(props.reservation.id, isSeries.value ? scope.value : 'this', input)
 			: await api.createReservation(input)
@@ -247,6 +285,23 @@ async function save(): Promise<void> {
 			</p>
 
 			<RepeatFields v-model="form.repeat" :error="errors.recurrence" />
+
+			<fieldset v-if="accessoryFields.length > 0" class="reservation-dialog__accessories">
+				<legend>{{ t('interspace', 'Accessories') }}</legend>
+				<NcTextField
+					v-for="{ accessory, limits } in accessoryFields"
+					:key="accessory.id"
+					:modelValue="String(form.accessories[accessory.id] ?? 0)"
+					type="number"
+					min="0"
+					:max="limits.max ?? undefined"
+					:label="accessory.name"
+					:helperText="accessoryHint(accessory, limits)"
+					@update:modelValue="(value) => setQuantity(accessory.id, value)" />
+				<p v-if="errors.accessories" class="reservation-dialog__error">
+					{{ errors.accessories }}
+				</p>
+			</fieldset>
 
 			<NcTextArea
 				v-model="form.description"
@@ -329,6 +384,24 @@ async function save(): Promise<void> {
 	display: flex;
 	flex-direction: column;
 	gap: calc(var(--default-grid-baseline) * 2);
+}
+
+.reservation-dialog__accessories {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(calc(var(--default-grid-baseline) * 45), 1fr));
+	gap: calc(var(--default-grid-baseline) * 3);
+	margin: 0;
+	padding: 0;
+	border: none;
+}
+
+.reservation-dialog__accessories legend {
+	margin-block-end: var(--default-grid-baseline);
+	font-weight: bold;
+}
+
+.reservation-dialog__accessories .reservation-dialog__error {
+	grid-column: 1 / -1;
 }
 
 .reservation-dialog__violations {

@@ -10,6 +10,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import AccessoryEditor from '../components/admin/AccessoryEditor.vue'
 import AdminSettings from '../components/admin/AdminSettings.vue'
 import BlackoutEditor from '../components/admin/BlackoutEditor.vue'
 import GroupPicker from '../components/admin/GroupPicker.vue'
@@ -17,7 +18,7 @@ import ResourceEditor from '../components/admin/ResourceEditor.vue'
 import ScheduleEditor from '../components/admin/ScheduleEditor.vue'
 import { generateSlots } from '../admin/forms.ts'
 import { useAdminStore } from '../stores/admin.ts'
-import { resource, schedule } from './fixtures/data.ts'
+import { accessory, resource, schedule } from './fixtures/data.ts'
 
 const api = vi.hoisted(() => ({
 	schedules: vi.fn(),
@@ -35,6 +36,8 @@ const api = vi.hoisted(() => ({
 	searchGroups: vi.fn(),
 	blackouts: vi.fn(),
 	deleteBlackout: vi.fn(),
+	accessories: vi.fn(),
+	deleteAccessory: vi.fn(),
 }))
 const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn(), showConfirmation: vi.fn() }))
 vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
@@ -76,6 +79,10 @@ describe('AdminSettings', () => {
 		api.settings.mockResolvedValue({ pendingBlocksSlots: true })
 		api.adminGroups.mockResolvedValue({ scope: 'app', scopeId: null, groups: ['facility'] })
 		api.permissions.mockResolvedValue([])
+		api.accessories.mockResolvedValue([
+			accessory({ name: 'Beamer', quantity: 2, resources: [{ resourceId: 10, minQuantity: null, maxQuantity: 1 }] }),
+			accessory({ id: 8, name: 'Flip chart' }),
+		])
 		api.blackouts.mockResolvedValue([{ id: 5, title: 'Painting', scheduleId: 1, resourceIds: [10], start: '2027-01-11T08:00:00+00:00', end: '2027-01-11T11:00:00+00:00', recurrence: null, occurrences: 3 }])
 	})
 
@@ -196,5 +203,29 @@ describe('AdminSettings', () => {
 		await clickLabelled(page, 'Delete Holiday')
 		expect(api.deleteBlackout).toHaveBeenCalledWith(6)
 		expect(page.text()).not.toContain('Holiday')
+	})
+
+	it('lists accessories and edits or deletes them', async () => {
+		api.deleteAccessory.mockResolvedValue(undefined)
+		const page = await mountPage()
+
+		expect(page.text()).toContain('Beamer')
+		expect(page.text()).toContain('2 in stock, only with Room A')
+		expect(page.text()).toContain('unlimited, with every resource')
+
+		await clickLabelled(page, 'Edit Beamer')
+		expect(page.findComponent(AccessoryEditor).props('accessory')).toMatchObject({ id: 7 })
+		page.findComponent(AccessoryEditor).vm.$emit('close')
+		await flushPromises()
+		expect(page.findComponent(AccessoryEditor).exists()).toBe(false)
+
+		await page.findAll('button').find((button) => button.text() === 'Add accessory')?.trigger('click')
+		await flushPromises()
+		expect(page.findComponent(AccessoryEditor).props('accessory')).toBeUndefined()
+
+		dialogs.showConfirmation.mockResolvedValueOnce(true)
+		await clickLabelled(page, 'Delete Flip chart')
+		expect(api.deleteAccessory).toHaveBeenCalledWith(8)
+		expect(page.text()).not.toContain('Flip chart')
 	})
 })

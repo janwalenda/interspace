@@ -39,6 +39,7 @@ export function errorText(error: ValidationError): string {
 		case 'unknown_group':
 		case 'unknown_principal': return t('interspace', 'This user or group does not exist')
 		case 'unknown_resource':
+		case 'unknown_accessory':
 		case 'unknown_parent':
 		case 'unknown_reference':
 		case 'unknown_scope': return t('interspace', 'This entry does not exist anymore')
@@ -55,7 +56,8 @@ export function errorText(error: ValidationError): string {
  */
 export function violationText(violation: RuleViolation, resources: Resource[], timeZone: string): string {
 	const resource = resources.find((candidate) => candidate.id === violation.resourceId)?.name ?? t('interspace', 'The resource')
-	const count = Number(violation.parameters.minutes ?? violation.parameters.max ?? 0)
+	const count = Number(violation.parameters.minutes ?? violation.parameters.max ?? violation.parameters.quantity ?? 0)
+	const accessory = String(violation.parameters.accessory ?? '')
 	const problem = ((): string => {
 		switch (violation.code) {
 			case 'conflict': return t('interspace', '{resource} is already booked at this time', { resource })
@@ -70,6 +72,12 @@ export function violationText(violation: RuleViolation, resources: Resource[], t
 			case 'duration_too_short': return n('interspace', '{resource} must be booked for at least %n minute', '{resource} must be booked for at least %n minutes', count, { resource })
 			case 'duration_too_long': return n('interspace', '{resource} can be booked for at most %n minute', '{resource} can be booked for at most %n minutes', count, { resource })
 			case 'notice_too_short': return n('interspace', '{resource} must be booked at least %n minute in advance', '{resource} must be booked at least %n minutes in advance', count, { resource })
+			case 'accessory_not_offered': return t('interspace', '{accessory} cannot be booked with these resources', { accessory })
+			case 'accessory_too_few': return t('interspace', '{resource} needs at least {count} × {accessory}', { resource, accessory, count })
+			case 'accessory_too_many': return t('interspace', '{resource} allows at most {count} × {accessory}', { resource, accessory, count })
+			case 'accessory_unavailable': return count === 0
+				? t('interspace', '{accessory} is fully booked at this time', { accessory })
+				: n('interspace', 'Only %n × {accessory} is available at this time', 'Only %n × {accessory} are available at this time', count, { accessory })
 			case 'notice_too_long': return n('interspace', '{resource} can be booked at most %n minute in advance', '{resource} can be booked at most %n minutes in advance', count, { resource })
 			default: return violation.message
 		}

@@ -10,12 +10,15 @@ declare(strict_types=1);
 namespace OCA\Interspace\Tests\Integration\Mail;
 
 use OCA\Interspace\Calendar\IcsBuilder;
+use OCA\Interspace\Db\AccessoryMapper;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Domain\Enum\AdminScope;
 use OCA\Interspace\Domain\Enum\MailType;
 use OCA\Interspace\Mail\DeclineTexts;
 use OCA\Interspace\Mail\ReservationMailer;
+use OCA\Interspace\Service\AccessoryService;
+use OCA\Interspace\Service\Input\AccessoryInput;
 use OCA\Interspace\Service\Input\ReservationInput;
 use OCA\Interspace\Service\Input\ScheduleInput;
 use OCA\Interspace\Service\NotificationPreferences;
@@ -86,6 +89,7 @@ final class ReservationMailerTest extends DatabaseTestCase {
 			Server::get(IURLGenerator::class),
 			Server::get(IUserManager::class),
 			Server::get(BookableResourceMapper::class),
+			Server::get(AccessoryMapper::class),
 			Server::get(ScheduleService::class),
 			Server::get(PermissionService::class),
 			Server::get(NotificationPreferences::class),
@@ -212,6 +216,17 @@ final class ReservationMailerTest extends DatabaseTestCase {
 
 		self::assertStringContainsString('(and 2 more occurrences)', $this->mailer->sent[0]->text());
 		self::assertSame(3, substr_count($this->mailer->sent[0]->attachments[0]->body, 'BEGIN:VEVENT'));
+	}
+
+	public function testBookedAccessoriesAreListed(): void {
+		$projector = Server::get(AccessoryService::class)->create(AccessoryInput::fromArray(['name' => 'Projector']))->accessory->getId();
+
+		$this->notifications->created($this->book(['accessories' => [['id' => $projector, 'quantity' => 2]]]), self::$alice->getUID());
+		$this->notifications->created($this->book(['start' => '2027-01-11T12:00:00+01:00', 'end' => '2027-01-11T13:00:00+01:00']), self::$alice->getUID());
+
+		self::assertStringContainsString('Accessories', $this->mailer->sent[0]->text());
+		self::assertStringContainsString('2 × Projector', $this->mailer->sent[0]->text());
+		self::assertStringNotContainsString('Accessories', $this->mailer->sent[1]->text());
 	}
 
 	/**

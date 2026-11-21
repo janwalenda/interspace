@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
 	me: vi.fn(),
 	schedules: vi.fn(),
 	resources: vi.fn(),
+	accessories: vi.fn(),
 	slots: vi.fn(),
 	occupancy: vi.fn(),
 	blackoutPeriods: vi.fn(),
@@ -50,6 +51,7 @@ describe('App', () => {
 		api.slots.mockResolvedValue(hourlySlots('2027-01-11', [10]))
 		api.occupancy.mockResolvedValue([])
 		api.blackoutPeriods.mockResolvedValue([])
+		api.accessories.mockResolvedValue([])
 		dialogs.showError.mockReset()
 		dialogs.showSuccess.mockReset()
 	})

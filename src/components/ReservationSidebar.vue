@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
-import type { ChangeScope, Occupancy, Reservation, Resource } from '../api/types.ts'
+import type { Accessory, ChangeScope, Occupancy, Reservation, Resource } from '../api/types.ts'
 
 import { mdiCalendarExport, mdiCheck, mdiClose, mdiDelete, mdiPencil } from '@mdi/js'
 import { showError, showSuccess } from '@nextcloud/dialogs'
@@ -22,12 +22,15 @@ import NcUserBubble from '@nextcloud/vue/components/NcUserBubble'
 import ScopePicker from './ScopePicker.vue'
 import { api, ApiError } from '../api/client.ts'
 import { failureText } from '../api/messages.ts'
+import { accessorySummary } from '../reservation/accessories.ts'
 import { formatDateTimeRange } from '../utils/dates.ts'
 
 const props = defineProps<{
 	occupancy: Occupancy
 	resources: Resource[]
 	timeZone: string
+	/** all accessories, for their names */
+	accessories?: Accessory[]
 }>()
 
 const emit = defineEmits<{
@@ -52,6 +55,7 @@ const resourceNames = computed(() => props.resources
 	.filter((resource) => props.occupancy.resourceIds.includes(resource.id))
 	.map((resource) => resource.name)
 	.join(', '))
+const accessoryText = computed(() => accessorySummary(details.value?.accessories ?? [], props.accessories ?? []))
 const statusText = computed(() => props.occupancy.status === 'pending' ? t('interspace', 'Pending approval') : t('interspace', 'Confirmed'))
 const canDecide = computed(() => details.value?.status === 'pending'
 	&& props.resources.some((resource) => resource.isAdmin && props.occupancy.resourceIds.includes(resource.id)))
@@ -156,6 +160,10 @@ watch(() => props.occupancy.id, async () => {
 				<p v-if="details.description" class="reservation-sidebar__description">
 					{{ details.description }}
 				</p>
+				<template v-if="accessoryText">
+					<h3>{{ t('interspace', 'Accessories') }}</h3>
+					<p>{{ accessoryText }}</p>
+				</template>
 				<h3>{{ t('interspace', 'Booked by') }}</h3>
 				<NcUserBubble :user="details.owner" :displayName="nameOf(details.owner)" />
 				<template v-if="details.participants.length + details.invitees.length > 0">

@@ -125,6 +125,7 @@ namespace OCA\Interspace;
  *     participants: list<string>,
  *     invitees: list<string>,
  *     guests: list<array{email: string, name: string|null}>,
+ *     accessories: list<array{id: int, quantity: int}>,
  *     canEdit: bool,
  *     displayNames: array<string, string>,
  * }
@@ -162,6 +163,20 @@ namespace OCA\Interspace;
  *     blackout: InterspaceBlackout,
  *     cancelled: list<InterspaceBlackoutConflict>,
  *     kept: list<InterspaceBlackoutConflict>,
+ * }
+ *
+ * @psalm-type InterspaceAccessoryResource = array{
+ *     resourceId: int,
+ *     minQuantity: int|null,
+ *     maxQuantity: int|null,
+ * }
+ *
+ * @psalm-type InterspaceAccessory = array{
+ *     id: int,
+ *     name: string,
+ *     description: string|null,
+ *     quantity: int|null,
+ *     resources: list<InterspaceAccessoryResource>,
  * }
  *
  * @psalm-type InterspaceSettings = array{

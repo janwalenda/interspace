@@ -57,6 +57,9 @@ final class CoreSchemaTest extends TestCase {
 			Table::CALENDAR_LINKS,
 			Table::BLACKOUTS,
 			Table::BLACKOUT_TIMES,
+			Table::ACCESSORIES,
+			Table::RESOURCE_ACCESSORIES,
+			Table::SERIES_ACCESSORIES,
 		] as $table) {
 			yield $table => [$table];
 		}

@@ -17,10 +17,12 @@ use OCA\Interspace\Calendar\Scheduling\PartStat;
 use OCA\Interspace\Calendar\Scheduling\ReplyFactory;
 use OCA\Interspace\Calendar\Scheduling\RoomScheduler;
 use OCA\Interspace\Calendar\Scheduling\RoomSchedulingPlugin;
+use OCA\Interspace\Db\AccessoryMapper;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Db\CalendarLink;
 use OCA\Interspace\Db\CalendarLinkMapper;
+use OCA\Interspace\Db\SeriesAccessory;
 use OCA\Interspace\Domain\Enum\ChangeScope;
 use OCA\Interspace\Domain\Enum\PermissionLevel;
 use OCA\Interspace\Domain\Enum\PrincipalType;
@@ -34,7 +36,10 @@ use OCA\Interspace\Listener\CalendarReplyListener;
 use OCA\Interspace\Listener\SabrePluginListener;
 use OCA\Interspace\Mail\DeclineTexts;
 use OCA\Interspace\Mail\ReservationMailer;
+use OCA\Interspace\Service\AccessoryService;
+use OCA\Interspace\Service\Input\AccessoryInput;
 use OCA\Interspace\Service\Input\PermissionInput;
+use OCA\Interspace\Service\Input\ReservationInput;
 use OCA\Interspace\Service\Input\ScheduleInput;
 use OCA\Interspace\Service\NotificationPreferences;
 use OCA\Interspace\Service\PermissionService;
@@ -114,6 +119,7 @@ final class RoomSchedulingTest extends DatabaseTestCase {
 			Server::get(BookableResourceMapper::class),
 			Server::get(ScheduleService::class),
 			Server::get(ReservationService::class),
+			Server::get(AccessoryService::class),
 			Server::get(CalendarLinkMapper::class),
 			new InvitationParser(),
 			$this->mailer(),
@@ -154,6 +160,17 @@ final class RoomSchedulingTest extends DatabaseTestCase {
 		self::assertSame(1, $moved->getSequence());
 		self::assertSame(1_799_665_200, Server::get(ReservationService::class)->snapshot($moved->getSeriesId())->reservations[0]->getStartsAt());
 
+		// Accessories added in Interspace survive later changes of the event.
+		$projector = Server::get(AccessoryService::class)->create(AccessoryInput::fromArray(['name' => 'Projector']))->accessory->getId();
+		Server::get(ReservationService::class)->update(self::$alice, $this->firstId('weekly-sync'), ChangeScope::All, ReservationInput::fromArray([
+			'resourceIds' => [$this->room->getId()], 'title' => 'Sync',
+			'start' => '2027-01-11T11:00:00+01:00', 'end' => '2027-01-11T12:00:00+01:00',
+			'accessories' => [['id' => $projector, 'quantity' => 1]],
+		]));
+		self::assertSame(PartStat::Accepted, $this->request('weekly-sync', '120000', '130000', sequence: 2));
+		$accessories = Server::get(ReservationService::class)->snapshot($moved->getSeriesId())->accessories;
+		self::assertSame([[$projector, 1]], array_map(static fn (SeriesAccessory $a): array => [$a->getAccessoryId(), $a->getQuantity()], $accessories));
+
 		$this->scheduler->cancel($this->roomAddress, 'weekly-sync');
 		self::assertNull(Server::get(CalendarLinkMapper::class)->findByEvent('weekly-sync', $this->room->getId()));
 		$this->assertSeriesGone($link->getSeriesId());
@@ -183,6 +200,22 @@ final class RoomSchedulingTest extends DatabaseTestCase {
 		Server::get(BookableResourceMapper::class)->update($this->room);
 
 		self::assertSame(PartStat::Tentative, $this->request('pending', '090000', '100000'));
+	}
+
+	public function testCalendarBookingsGetTheAccessoriesTheRoomRequires(): void {
+		$cable = Server::get(AccessoryService::class)->create(AccessoryInput::fromArray([
+			'name' => 'Cable', 'quantity' => 1, 'resources' => [['resourceId' => $this->room->getId(), 'minQuantity' => 1]],
+		]))->accessory->getId();
+
+		self::assertSame(PartStat::Accepted, $this->request('with-cable', '090000', '100000'));
+		$accessories = Server::get(ReservationService::class)->snapshot($this->link('with-cable')->getSeriesId())->accessories;
+		self::assertSame([[$cable, 1]], array_map(static fn (SeriesAccessory $a): array => [$a->getAccessoryId(), $a->getQuantity()], $accessories));
+
+		Server::get(AccessoryService::class)->update($cable, AccessoryInput::fromArray([
+			'name' => 'Cable', 'quantity' => 0, 'resources' => [['resourceId' => $this->room->getId(), 'minQuantity' => 1]],
+		]));
+		self::assertSame(PartStat::Declined, $this->request('no-cable', '110000', '120000'));
+		self::assertStringContainsString('Cable is fully booked at this time.', $this->sentMail(0)->text());
 	}
 
 	public function testUnknownOrganizersRoomsAndUnsupportedEventsAreDeclined(): void {
@@ -227,6 +260,11 @@ final class RoomSchedulingTest extends DatabaseTestCase {
 		self::assertSame('Room can be booked for at most 90 minutes.', $texts->text($l, new DeclineReason('duration_too_long', ['minutes' => 90]), 'Room'));
 		self::assertSame('Room must be booked at least 60 minutes in advance.', $texts->text($l, new DeclineReason('notice_too_short', ['minutes' => 60]), 'Room'));
 		self::assertSame('Room is not available: Painting', $texts->text($l, new DeclineReason('blackout', ['title' => 'Painting']), 'Room'));
+		self::assertSame('Only 2 × Projector are available at this time.', $texts->text($l, new DeclineReason('accessory_unavailable', ['accessory' => 'Projector', 'quantity' => 2]), 'Room'));
+		self::assertSame('Projector is fully booked at this time.', $texts->text($l, new DeclineReason('accessory_unavailable', ['accessory' => 'Projector', 'quantity' => 0]), 'Room'));
+		self::assertSame('Room needs at least 1 × Cable.', $texts->text($l, new DeclineReason('accessory_too_few', ['accessory' => 'Cable', 'quantity' => 1]), 'Room'));
+		self::assertSame('Room allows at most 3 × Cable.', $texts->text($l, new DeclineReason('accessory_too_many', ['accessory' => 'Cable', 'quantity' => 3]), 'Room'));
+		self::assertSame('Cable cannot be booked with Room.', $texts->text($l, new DeclineReason('accessory_not_offered', ['accessory' => 'Cable']), 'Room'));
 		self::assertSame('Room can be booked at most 5 minutes in advance.', $texts->text($l, new DeclineReason('notice_too_long', ['minutes' => 5]), 'Room'));
 	}
 
@@ -419,6 +457,7 @@ final class RoomSchedulingTest extends DatabaseTestCase {
 			Server::get(IURLGenerator::class),
 			Server::get(IUserManager::class),
 			Server::get(BookableResourceMapper::class),
+			Server::get(AccessoryMapper::class),
 			Server::get(ScheduleService::class),
 			Server::get(PermissionService::class),
 			Server::get(NotificationPreferences::class),

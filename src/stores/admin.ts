@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { AdminScope, Blackout, Permission, Resource, ResourceGroup, ResourceInput, ResourceType, ScheduleDetails, ScheduleInput, Settings } from '../api/types.ts'
+import type { Accessory, AccessoryInput, AdminScope, Blackout, Permission, Resource, ResourceGroup, ResourceInput, ResourceType, ScheduleDetails, ScheduleInput, Settings } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
@@ -21,6 +21,7 @@ export const useAdminStore = defineStore('admin', () => {
 	const settings = ref<Settings>({ pendingBlocksSlots: true })
 	const appAdminGroups = ref<string[]>([])
 	const blackouts = ref<Blackout[]>([])
+	const accessories = ref<Accessory[]>([])
 	const loading = ref(false)
 	const loaded = ref(false)
 
@@ -33,7 +34,7 @@ export const useAdminStore = defineStore('admin', () => {
 	async function load(): Promise<void> {
 		loading.value = true
 		try {
-			const [scheduleList, resourceList, typeList, groupList, currentSettings, admins, blackoutList] = await Promise.all([
+			const [scheduleList, resourceList, typeList, groupList, currentSettings, admins, blackoutList, accessoryList] = await Promise.all([
 				api.schedules(),
 				api.resources(),
 				api.resourceTypes(),
@@ -41,6 +42,7 @@ export const useAdminStore = defineStore('admin', () => {
 				api.settings(),
 				api.adminGroups('app'),
 				api.blackouts(),
+				api.accessories(),
 			])
 			schedules.value = await Promise.all(scheduleList.map((schedule) => api.schedule(schedule.id)))
 			resources.value = resourceList
@@ -49,6 +51,7 @@ export const useAdminStore = defineStore('admin', () => {
 			settings.value = currentSettings
 			appAdminGroups.value = admins.groups
 			blackouts.value = blackoutList
+			accessories.value = accessoryList
 			loaded.value = true
 		} finally {
 			loading.value = false
@@ -180,6 +183,26 @@ export const useAdminStore = defineStore('admin', () => {
 	}
 
 	/**
+	 * Create an accessory, or update it when an ID is given.
+	 *
+	 * @param id ID of the accessory to update, null to create one
+	 * @param input the accessory
+	 */
+	async function saveAccessory(id: number | null, input: AccessoryInput): Promise<Accessory> {
+		const saved = id === null ? await api.createAccessory(input) : await api.updateAccessory(id, input)
+		accessories.value = byName(upsert(accessories.value, saved))
+		return saved
+	}
+
+	/**
+	 * @param id ID of the accessory
+	 */
+	async function deleteAccessory(id: number): Promise<void> {
+		await api.deleteAccessory(id)
+		accessories.value = accessories.value.filter((accessory) => accessory.id !== id)
+	}
+
+	/**
 	 * @param changed the new global settings
 	 */
 	async function saveSettings(changed: Settings): Promise<void> {
@@ -210,6 +233,7 @@ export const useAdminStore = defineStore('admin', () => {
 		settings,
 		appAdminGroups,
 		blackouts,
+		accessories,
 		loading,
 		loaded,
 		load,
@@ -227,5 +251,7 @@ export const useAdminStore = defineStore('admin', () => {
 		saveAdminGroups,
 		blackoutSaved,
 		deleteBlackout,
+		saveAccessory,
+		deleteAccessory,
 	}
 })

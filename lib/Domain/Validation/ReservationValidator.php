@@ -36,6 +36,8 @@ final class ReservationValidator {
 			new Rule\SlotAlignmentRule(),
 			new Rule\BlackoutRule(),
 			new Rule\ConflictRule(),
+			new Rule\AccessoryResourceRule(),
+			new Rule\AccessoryAvailabilityRule(),
 		]);
 	}
 

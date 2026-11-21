@@ -13,9 +13,11 @@ use DateTimeZone;
 use OCA\Interspace\AppInfo\Application;
 use OCA\Interspace\Calendar\IcsBuilder;
 use OCA\Interspace\Calendar\Scheduling\DeclineReason;
+use OCA\Interspace\Db\AccessoryMapper;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Db\Schedule;
+use OCA\Interspace\Db\SeriesAccessory;
 use OCA\Interspace\Domain\Enum\MailType;
 use OCA\Interspace\Domain\Enum\ParticipantRole;
 use OCA\Interspace\Domain\Enum\ReservationStatus;
@@ -62,6 +64,7 @@ final class ReservationMailer {
 		private readonly IURLGenerator $urlGenerator,
 		private readonly IUserManager $userManager,
 		private readonly BookableResourceMapper $resources,
+		private readonly AccessoryMapper $accessories,
 		private readonly ScheduleService $schedules,
 		private readonly PermissionService $permissions,
 		private readonly NotificationPreferences $preferences,
@@ -146,13 +149,14 @@ final class ReservationMailer {
 		$resources = $this->resources->findByIds($snapshot->resourceIds);
 		$timeZone = $this->timeZone($resources);
 		$ics = $this->icsFor($type, $snapshot, $resources);
+		$accessories = $this->accessoryList($snapshot);
 
 		foreach ($recipients as $recipient) {
 			if ($recipient->user !== null && !$this->preferences->isEnabled($recipient->user, $type)) {
 				continue;
 			}
 			try {
-				$this->sendOne($type, $snapshot, $actorUid, $recipient, $resources, $timeZone, $ics, $reason);
+				$this->sendOne($type, $snapshot, $actorUid, $recipient, $resources, $accessories, $timeZone, $ics, $reason);
 			} catch (Throwable $e) {
 				$this->logger->error('Could not send Interspace notification', [
 					'app' => Application::APP_ID,
@@ -165,9 +169,31 @@ final class ReservationMailer {
 	}
 
 	/**
-	 * @param list<BookableResource> $resources
+	 * Booked accessories such as "2 × Projector", or null if there are none.
 	 */
-	private function sendOne(MailType $type, SeriesSnapshot $snapshot, string $actorUid, MailRecipient $recipient, array $resources, DateTimeZone $timeZone, ?string $ics, ?string $reason): void {
+	private function accessoryList(SeriesSnapshot $snapshot): ?string {
+		if ($snapshot->accessories === []) {
+			return null;
+		}
+		$names = [];
+		foreach ($this->accessories->findByIds(array_map(static fn (SeriesAccessory $a): int => $a->getAccessoryId(), $snapshot->accessories)) as $accessory) {
+			$names[$accessory->getId()] = $accessory->getName();
+		}
+		$items = [];
+		foreach ($snapshot->accessories as $booked) {
+			$name = $names[$booked->getAccessoryId()] ?? null;
+			if ($name !== null) {
+				$items[] = "{$booked->getQuantity()} × {$name}";
+			}
+		}
+		return $items === [] ? null : implode(', ', $items);
+	}
+
+	/**
+	 * @param list<BookableResource> $resources
+	 * @param string|null $accessories booked accessories, see accessoryList()
+	 */
+	private function sendOne(MailType $type, SeriesSnapshot $snapshot, string $actorUid, MailRecipient $recipient, array $resources, ?string $accessories, DateTimeZone $timeZone, ?string $ics, ?string $reason): void {
 		$l = $this->l10nFactory->get(Application::APP_ID, $recipient->user === null
 			? $this->l10nFactory->findGenericLanguage(Application::APP_ID)
 			: $this->l10nFactory->getUserLanguage($recipient->user));
@@ -181,6 +207,9 @@ final class ReservationMailer {
 		$template->addHeading($subject);
 		$template->addBodyText($intro);
 		$template->addBodyListItem(implode(', ', array_map(static fn (BookableResource $r): string => $r->getName(), $resources)), $l->t('Resources'));
+		if ($accessories !== null) {
+			$template->addBodyListItem($accessories, $l->t('Accessories'));
+		}
 		$template->addBodyListItem($this->when($snapshot, $timeZone, $l), $l->t('When'));
 		$description = $series->getDescription();
 		if ($description !== null) {

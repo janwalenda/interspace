@@ -14,6 +14,7 @@ use DateTimeInterface;
 use DateTimeZone;
 use OCA\Interspace\Db\Participant;
 use OCA\Interspace\Db\Reservation;
+use OCA\Interspace\Db\SeriesAccessory;
 use OCA\Interspace\Domain\Enum\ParticipantRole;
 use OCA\Interspace\ResponseDefinitions;
 use OCA\Interspace\Service\OccupancyEntry;
@@ -92,6 +93,10 @@ final class ReservationSerializer {
 			'guests' => array_map(
 				static fn (Participant $p): array => ['email' => $p->getEmail() ?? '', 'name' => $p->getDisplayName()],
 				$snapshot->participantsWithRole(ParticipantRole::Guest),
+			),
+			'accessories' => array_map(
+				static fn (SeriesAccessory $a): array => ['id' => $a->getAccessoryId(), 'quantity' => $a->getQuantity()],
+				$snapshot->accessories,
 			),
 			'canEdit' => $canEdit,
 			'displayNames' => $displayNames,
