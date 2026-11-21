@@ -10,6 +10,29 @@ export type AccessLevel = 'view' | 'book'
 export type ReservationStatus = 'approved' | 'pending' | 'rejected' | 'cancelled'
 export type ChangeScope = 'this' | 'future' | 'all'
 
+export type AttributeEntity = 'reservation' | 'resource' | 'resource_type'
+export type AttributeType = 'text' | 'multiline' | 'select' | 'checkbox' | 'date'
+
+/** Custom attribute values keyed by attribute ID: text, or a boolean for checkboxes. */
+export type AttributeValues = Record<number, string | boolean | null>
+
+export interface Attribute {
+	id: number
+	entity: AttributeEntity
+	type: AttributeType
+	label: string
+	required: boolean
+	/** regular expression for text attributes */
+	pattern: string | null
+	/** choices of a select attribute */
+	options: string[]
+	/** only administrators see and change the value */
+	adminOnly: boolean
+	sortOrder: number
+}
+
+export type AttributeInput = Omit<Attribute, 'id'>
+
 export interface Me {
 	userId: string
 	isAppAdmin: boolean
@@ -65,6 +88,7 @@ export interface Resource {
 	sortOrder: number | null
 	access: AccessLevel | null
 	isAdmin: boolean
+	attributes: AttributeValues
 }
 
 export interface Occupancy {
@@ -110,6 +134,7 @@ export interface Reservation {
 	invitees: string[]
 	guests: Guest[]
 	accessories: BookedAccessory[]
+	attributes: AttributeValues
 	canEdit: boolean
 	/** Display names of the owner, participants and invitees, keyed by user ID. */
 	displayNames: Record<string, string>
@@ -137,6 +162,7 @@ export interface ReservationInput {
 	invitees: string[]
 	guests: Guest[]
 	accessories: BookedAccessory[]
+	attributes: AttributeValues
 }
 
 export interface UserSuggestion {
@@ -188,6 +214,7 @@ export interface ResourceType {
 	id: number
 	name: string
 	description: string | null
+	attributes: AttributeValues
 }
 
 export interface ResourceGroup {

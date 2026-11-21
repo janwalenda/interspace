@@ -196,7 +196,7 @@ describe('ResourceEditor', () => {
 	beforeEach(() => {
 		const admin = useAdminStore()
 		admin.schedules = [office, { ...office, id: 2, name: 'Annex' }]
-		admin.types = [{ id: 1, name: 'Room', description: null }]
+		admin.types = [{ id: 1, name: 'Room', description: null, attributes: {} }]
 		admin.groups = [{ id: 4, name: 'Ground floor', parentId: null }]
 	})
 
@@ -279,8 +279,8 @@ describe('ResourceEditor', () => {
 describe('CatalogList', () => {
 	it('adds, renames and deletes resource types', async () => {
 		const admin = useAdminStore()
-		api.createResourceType.mockResolvedValue({ id: 2, name: 'Vehicle', description: null })
-		api.updateResourceType.mockResolvedValue({ id: 2, name: 'Car', description: 'Pool cars' })
+		api.createResourceType.mockResolvedValue({ id: 2, name: 'Vehicle', description: null, attributes: {} })
+		api.updateResourceType.mockResolvedValue({ id: 2, name: 'Car', description: 'Pool cars', attributes: {} })
 		api.deleteResourceType.mockResolvedValue(undefined)
 		const list = await open(CatalogList, { kind: 'type' })
 		expect(list.text()).toContain('No resource types yet.')
@@ -289,14 +289,14 @@ describe('CatalogList', () => {
 		await flushPromises()
 		field(list, 'Name').vm.$emit('update:modelValue', ' Vehicle ')
 		await submit()
-		expect(api.createResourceType).toHaveBeenCalledWith('Vehicle', null)
+		expect(api.createResourceType).toHaveBeenCalledWith('Vehicle', null, {})
 
 		await list.get('button[aria-label="Edit Vehicle"]').trigger('click')
 		await flushPromises()
 		field(list, 'Name').vm.$emit('update:modelValue', 'Car')
 		field(list, 'Description').vm.$emit('update:modelValue', 'Pool cars')
 		await submit()
-		expect(api.updateResourceType).toHaveBeenCalledWith(2, 'Car', 'Pool cars')
+		expect(api.updateResourceType).toHaveBeenCalledWith(2, 'Car', 'Pool cars', {})
 		expect(list.text()).toContain('Pool cars')
 
 		dialogs.showConfirmation.mockResolvedValue(true)

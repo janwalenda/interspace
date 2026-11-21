@@ -142,6 +142,7 @@ onMounted(async () => {
 			:resources="scheduleResources"
 			:timeZone="schedule.timezone"
 			:accessories="catalog.accessories"
+			:attributes="catalog.attributes"
 			@close="selectedReservation = null"
 			@edit="edit"
 			@changed="changed" />
@@ -151,6 +152,7 @@ onMounted(async () => {
 			:schedule="schedule"
 			:resources="scheduleResources"
 			:accessories="catalog.accessories"
+			:attributes="catalog.attributes"
 			v-bind="dialog"
 			@saved="saved"
 			@close="dialog = null" />

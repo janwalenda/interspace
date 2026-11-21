@@ -16,7 +16,7 @@ use OCA\Interspace\Db\SeriesAccessory;
 use OCA\Interspace\Domain\Enum\ParticipantRole;
 
 /**
- * A reservation series with its occurrences, booked resources, participants and accessories.
+ * A reservation series with its occurrences, booked resources, participants, accessories and custom attributes.
  */
 final readonly class SeriesSnapshot {
 	/**
@@ -24,6 +24,7 @@ final readonly class SeriesSnapshot {
 	 * @param list<int> $resourceIds
 	 * @param list<Participant> $participants
 	 * @param list<SeriesAccessory> $accessories ordered by accessory
+	 * @param array<int, string> $attributes stored custom attribute values keyed by attribute ID
 	 */
 	public function __construct(
 		public ReservationSeries $series,
@@ -31,6 +32,7 @@ final readonly class SeriesSnapshot {
 		public array $resourceIds,
 		public array $participants,
 		public array $accessories = [],
+		public array $attributes = [],
 	) {
 	}
 

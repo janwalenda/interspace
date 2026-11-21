@@ -47,6 +47,7 @@ final class ReservationInputTest extends TestCase {
 			'invitees' => ['carol'],
 			'guests' => [['email' => 'Guest@Example.com', 'name' => 'Guest']],
 			'accessories' => [['id' => 4, 'quantity' => 2]],
+			'attributes' => [3 => 'AB-123'],
 		]);
 
 		self::assertSame([3, 1], $input->resourceIds);
@@ -61,6 +62,10 @@ final class ReservationInputTest extends TestCase {
 		self::assertEquals([new AccessoryQuantity(4, 2)], $input->accessories);
 		self::assertSame([4 => 2], $input->accessoryQuantities());
 		self::assertSame([4 => 2], $input->withoutRecurrence()->accessoryQuantities());
+		self::assertSame([3 => 'AB-123'], $input->attributes);
+		self::assertSame([3 => 'AB-123'], $input->withoutRecurrence()->attributes);
+		self::assertSame([3 => 'AB-123'], $input->withAccessories([])->attributes);
+		self::assertNull(ReservationInput::fromArray(self::VALID)->attributes);
 	}
 
 	public function testAccessoriesCanBeReplaced(): void {
@@ -96,6 +101,7 @@ final class ReservationInputTest extends TestCase {
 			['accessories' => [['id' => 4, 'quantity' => 0], ['quantity' => 1], ['id' => 5, 'quantity' => 1], ['id' => 5, 'quantity' => 2]]] + self::VALID,
 			[['accessories.0.quantity', 'out_of_range'], ['accessories.1.id', 'required'], ['accessories.3.id', ReservationInput::CODE_DUPLICATE]],
 		];
+		yield 'attributes not an object' => [['attributes' => 'x'] + self::VALID, [['attributes', 'invalid_type']]];
 		yield 'invalid guest' => [['guests' => [['email' => 'not-an-email'], ['name' => 'No mail']]] + self::VALID, [['guests.0.email', ReservationInput::CODE_INVALID_EMAIL], ['guests.1.email', 'required']]];
 	}
 

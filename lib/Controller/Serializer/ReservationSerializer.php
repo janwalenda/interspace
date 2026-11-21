@@ -57,9 +57,10 @@ final class ReservationSerializer {
 	}
 
 	/**
+	 * @param array<int, string|bool> $attributes custom attribute values the viewer may see
 	 * @return InterspaceReservation
 	 */
-	public function reservation(Reservation $reservation, SeriesSnapshot $snapshot, bool $canEdit): array {
+	public function reservation(Reservation $reservation, SeriesSnapshot $snapshot, bool $canEdit, array $attributes = []): array {
 		$series = $snapshot->series;
 		$recurrence = $series->getRecurrence();
 		/** @var array<string, mixed>|null $recurrenceData */
@@ -98,6 +99,7 @@ final class ReservationSerializer {
 				static fn (SeriesAccessory $a): array => ['id' => $a->getAccessoryId(), 'quantity' => $a->getQuantity()],
 				$snapshot->accessories,
 			),
+			'attributes' => $attributes,
 			'canEdit' => $canEdit,
 			'displayNames' => $displayNames,
 		];

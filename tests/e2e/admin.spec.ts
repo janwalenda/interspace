@@ -21,8 +21,8 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('shows the administration and opens the editors', async ({ page }) => {
-	for (const section of ['Schedules', 'Resources', 'Accessories', 'Resource types', 'Resource groups']) {
-		await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible()
+	for (const section of ['Schedules', 'Resources', 'Accessories', 'Custom fields', 'Resource types', 'Resource groups']) {
+		await expect(page.getByRole('heading', { name: section, exact: true, level: 2 })).toBeVisible()
 	}
 	await page.screenshot({ path: 'test-results/admin-settings.png', fullPage: true })
 
@@ -80,4 +80,21 @@ test('creates and deletes an accessory', async ({ page }) => {
 	await page.getByRole('button', { name: `Delete ${name}` }).click()
 	await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
 	await expect(page.getByText(name)).toHaveCount(0)
+})
+
+test('creates and deletes a custom field', async ({ page }) => {
+	const label = `E2E field ${Date.now()}`
+	await page.getByRole('button', { name: 'Add field for Reservations' }).click()
+	const dialog = page.getByRole('dialog', { name: 'New field' })
+	await dialog.getByLabel('Label').fill(label)
+	await dialog.getByLabel('Format as regular expression (optional)').fill('^[A-Z]{2}-[0-9]{3}$')
+	await settled(dialog)
+	await page.screenshot({ path: 'test-results/admin-attribute-editor.png' })
+	await dialog.getByRole('button', { name: 'Save' }).click()
+	await expect(dialog).toBeHidden()
+	await expect(page.getByRole('listitem').filter({ hasText: label })).toContainText('Single line of text')
+
+	await page.getByRole('button', { name: `Delete ${label}` }).click()
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+	await expect(page.getByText(label)).toHaveCount(0)
 })

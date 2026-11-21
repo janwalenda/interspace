@@ -13,11 +13,13 @@ use OCA\Interspace\AppInfo\Application;
 use OCA\Interspace\Controller\Serializer\ResourceSerializer;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\Permission;
+use OCA\Interspace\Domain\Enum\AttributeEntity;
 use OCA\Interspace\Exception\ConflictException;
 use OCA\Interspace\Exception\ForbiddenException;
 use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\ValidationException;
 use OCA\Interspace\ResponseDefinitions;
+use OCA\Interspace\Service\AttributeService;
 use OCA\Interspace\Service\Input\PermissionInput;
 use OCA\Interspace\Service\Input\ResourceInput;
 use OCA\Interspace\Service\PermissionService;
@@ -50,6 +52,7 @@ final class ResourceController extends OCSController {
 		private readonly ResourceService $service,
 		private readonly PermissionService $permissions,
 		private readonly ResourceSerializer $serializer,
+		private readonly AttributeService $attributes,
 		private readonly UserContext $userContext,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -68,13 +71,9 @@ final class ResourceController extends OCSController {
 	public function index(): DataResponse {
 		try {
 			$user = $this->userContext->user();
-			$visible = [];
-			foreach ($this->service->findAll() as $resource) {
-				if ($this->permissions->canView($user, $resource)) {
-					$visible[] = $this->present($user, $resource);
-				}
-			}
-			return new DataResponse($visible);
+			$resources = array_values(array_filter($this->service->findAll(), fn (BookableResource $r): bool => $this->permissions->canView($user, $r)));
+			$values = $this->attributes->valuesOf(AttributeEntity::Resource, array_map(static fn (BookableResource $r): int => $r->getId(), $resources));
+			return new DataResponse(array_map(fn (BookableResource $r): array => $this->present($user, $r, $values[$r->getId()] ?? []), $resources));
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		}
@@ -124,6 +123,7 @@ final class ResourceController extends OCSController {
 	 * @param bool $requiresApproval Whether reservations need approval by an administrator
 	 * @param string|null $color Display color like #0082c9
 	 * @param int|null $sortOrder Position in lists
+	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID
 	 * @return DataResponse<Http::STATUS_CREATED, InterspaceResource, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, InterspaceError, array{}>
 	 *
 	 * 201: Resource created
@@ -151,6 +151,7 @@ final class ResourceController extends OCSController {
 		bool $requiresApproval = false,
 		?string $color = null,
 		?int $sortOrder = null,
+		?array $attributes = null,
 	): DataResponse {
 		try {
 			$user = $this->userContext->user();
@@ -162,7 +163,7 @@ final class ResourceController extends OCSController {
 				'bufferTime' => $bufferTime, 'maxParticipants' => $maxParticipants, 'allowMultiDay' => $allowMultiDay,
 				'requiresApproval' => $requiresApproval, 'color' => $color, 'sortOrder' => $sortOrder,
 			]);
-			return new DataResponse($this->present($user, $this->service->create($input)), Http::STATUS_CREATED);
+			return new DataResponse($this->present($user, $this->service->create($input, $attributes)), Http::STATUS_CREATED);
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (ValidationException $e) {
@@ -194,6 +195,7 @@ final class ResourceController extends OCSController {
 	 * @param bool $requiresApproval Whether reservations need approval by an administrator
 	 * @param string|null $color Display color like #0082c9
 	 * @param int|null $sortOrder Position in lists
+	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID; null keeps the stored ones
 	 * @return DataResponse<Http::STATUS_OK, InterspaceResource, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, InterspaceError, array{}>
 	 *
 	 * 200: Resource updated
@@ -223,6 +225,7 @@ final class ResourceController extends OCSController {
 		bool $requiresApproval = false,
 		?string $color = null,
 		?int $sortOrder = null,
+		?array $attributes = null,
 	): DataResponse {
 		try {
 			$user = $this->userContext->user();
@@ -238,7 +241,7 @@ final class ResourceController extends OCSController {
 				'bufferTime' => $bufferTime, 'maxParticipants' => $maxParticipants, 'allowMultiDay' => $allowMultiDay,
 				'requiresApproval' => $requiresApproval, 'color' => $color, 'sortOrder' => $sortOrder,
 			]);
-			return new DataResponse($this->present($user, $this->service->update($id, $input)));
+			return new DataResponse($this->present($user, $this->service->update($id, $input, $attributes)));
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (NotFoundException $e) {
@@ -341,10 +344,13 @@ final class ResourceController extends OCSController {
 	}
 
 	/**
+	 * @param array<int, string>|null $values stored attribute values; loaded when null
 	 * @return InterspaceResource
 	 */
-	private function present(IUser $user, BookableResource $resource): array {
-		return $this->serializer->resource($resource, $this->permissions->accessLevel($user, $resource), $this->permissions->isResourceAdmin($user, $resource));
+	private function present(IUser $user, BookableResource $resource, ?array $values = null): array {
+		$isAdmin = $this->permissions->isResourceAdmin($user, $resource);
+		$values ??= $this->attributes->valuesOf(AttributeEntity::Resource, [$resource->getId()])[$resource->getId()] ?? [];
+		return $this->serializer->resource($resource, $this->permissions->accessLevel($user, $resource), $isAdmin, $this->attributes->present(AttributeEntity::Resource, $values, $isAdmin));
 	}
 
 	/**

@@ -109,7 +109,7 @@ final class ReservationController extends OCSController {
 			if (!$this->service->canSeeDetails($user, $selected->snapshot)) {
 				throw NotFoundException::entity('Reservation', $id);
 			}
-			return new DataResponse($this->serializer->reservation($selected->reservation, $selected->snapshot, $this->service->canManage($user, $selected->snapshot)));
+			return new DataResponse($this->serializer->reservation($selected->reservation, $selected->snapshot, $this->service->canManage($user, $selected->snapshot), $this->service->attributesFor($user, $selected->snapshot)));
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (NotFoundException $e) {
@@ -130,6 +130,7 @@ final class ReservationController extends OCSController {
 	 * @param list<string> $invitees Nextcloud user ids to invite
 	 * @param list<array{email: string, name?: string|null}> $guests External guests
 	 * @param list<array{id: int, quantity: int}> $accessories Accessories to book for every occurrence
+	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID; null keeps the stored ones
 	 * @return DataResponse<Http::STATUS_CREATED, InterspaceReservation, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_CONFLICT, InterspaceError, array{}>
 	 *
 	 * 201: Reservation created; status "pending" if a resource needs approval
@@ -150,6 +151,7 @@ final class ReservationController extends OCSController {
 		array $invitees = [],
 		array $guests = [],
 		array $accessories = [],
+		?array $attributes = null,
 	): DataResponse {
 		try {
 			$user = $this->userContext->user();
@@ -157,10 +159,10 @@ final class ReservationController extends OCSController {
 				'resourceIds' => $resourceIds, 'title' => $title, 'start' => $start, 'end' => $end,
 				'description' => $description, 'recurrence' => $recurrence,
 				'participants' => $participants, 'invitees' => $invitees, 'guests' => $guests,
-				'accessories' => $accessories,
+				'accessories' => $accessories, 'attributes' => $attributes,
 			]);
 			$snapshot = $this->service->create($user, $input);
-			return new DataResponse($this->serializer->reservation($snapshot->reservations[0], $snapshot, true), Http::STATUS_CREATED);
+			return new DataResponse($this->serializer->reservation($snapshot->reservations[0], $snapshot, true, $this->service->attributesFor($user, $snapshot)), Http::STATUS_CREATED);
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (ValidationException $e) {
@@ -185,6 +187,7 @@ final class ReservationController extends OCSController {
 	 * @param list<string> $invitees Nextcloud user ids to invite
 	 * @param list<array{email: string, name?: string|null}> $guests External guests
 	 * @param list<array{id: int, quantity: int}> $accessories Accessories to book for every occurrence
+	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID; null keeps the stored ones
 	 * @return DataResponse<Http::STATUS_OK, InterspaceReservation, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
 	 *
 	 * 200: Reservation changed; returns the resulting series
@@ -208,6 +211,7 @@ final class ReservationController extends OCSController {
 		array $invitees = [],
 		array $guests = [],
 		array $accessories = [],
+		?array $attributes = null,
 	): DataResponse {
 		try {
 			$user = $this->userContext->user();
@@ -216,10 +220,10 @@ final class ReservationController extends OCSController {
 				'resourceIds' => $resourceIds, 'title' => $title, 'start' => $start, 'end' => $end,
 				'description' => $description, 'recurrence' => $recurrence,
 				'participants' => $participants, 'invitees' => $invitees, 'guests' => $guests,
-				'accessories' => $accessories,
+				'accessories' => $accessories, 'attributes' => $attributes,
 			]);
 			$snapshot = $this->service->update($user, $id, $changeScope, $input);
-			return new DataResponse($this->serializer->reservation($snapshot->reservations[0], $snapshot, true));
+			return new DataResponse($this->serializer->reservation($snapshot->reservations[0], $snapshot, true, $this->service->attributesFor($user, $snapshot)));
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (NotFoundException $e) {
@@ -270,9 +274,10 @@ final class ReservationController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/v1/reservations/pending')]
 	public function pending(): DataResponse {
 		try {
+			$user = $this->userContext->user();
 			return new DataResponse(array_values(array_filter(array_map(
-				fn (SeriesSnapshot $snapshot): ?array => isset($snapshot->reservations[0]) ? $this->serializer->reservation($snapshot->reservations[0], $snapshot, true) : null,
-				$this->service->pendingFor($this->userContext->user()),
+				fn (SeriesSnapshot $snapshot): ?array => isset($snapshot->reservations[0]) ? $this->serializer->reservation($snapshot->reservations[0], $snapshot, true, $this->service->attributesFor($user, $snapshot)) : null,
+				$this->service->pendingFor($user),
 			))));
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
@@ -339,7 +344,7 @@ final class ReservationController extends OCSController {
 	private function decided(int $reservationId, SeriesSnapshot $snapshot): array {
 		foreach ($snapshot->reservations as $reservation) {
 			if ($reservation->getId() === $reservationId) {
-				return $this->serializer->reservation($reservation, $snapshot, true);
+				return $this->serializer->reservation($reservation, $snapshot, true, $this->service->attributesFor($this->userContext->user(), $snapshot));
 			}
 		}
 		throw NotFoundException::entity('Reservation', $reservationId);

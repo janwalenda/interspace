@@ -20,6 +20,7 @@ use OCA\Interspace\Db\ResourceTypeMapper;
 use OCA\Interspace\Db\ScheduleMapper;
 use OCA\Interspace\Db\SeriesResourceMapper;
 use OCA\Interspace\Domain\Enum\AdminScope;
+use OCA\Interspace\Domain\Enum\AttributeEntity;
 use OCA\Interspace\Domain\Enum\PrincipalType;
 use OCA\Interspace\Exception\ConflictException;
 use OCA\Interspace\Exception\NotFoundException;
@@ -59,6 +60,7 @@ final class ResourceService {
 		private readonly RoomDirectory $rooms,
 		private readonly BlackoutService $blackouts,
 		private readonly ResourceAccessoryMapper $accessoryBindings,
+		private readonly AttributeService $attributes,
 		private readonly ITimeFactory $time,
 		private readonly IDBConnection $db,
 	) {
@@ -85,32 +87,45 @@ final class ResourceService {
 	}
 
 	/**
-	 * @throws ValidationException for unknown schedule, type or group
+	 * @param array<array-key, mixed>|null $attributes custom attribute values; null sets none
+	 * @throws ValidationException for unknown schedule, type or group, or invalid attributes
 	 */
-	public function create(ResourceInput $input): BookableResource {
+	public function create(ResourceInput $input, ?array $attributes = null): BookableResource {
 		$this->validateReferences($input);
+		$values = $this->attributes->validate(AttributeEntity::Resource, $attributes ?? [], true);
 		$resource = new BookableResource();
 		$resource->setCreatedAt($this->time->getTime());
-		$resource = $this->resources->insert($this->apply($resource, $input));
+		$resource = $this->atomic(function () use ($resource, $input, $values): BookableResource {
+			$resource = $this->resources->insert($this->apply($resource, $input));
+			$this->attributes->store(AttributeEntity::Resource, $resource->getId(), $values);
+			return $resource;
+		}, $this->db);
 		$this->rooms->refresh();
 		return $resource;
 	}
 
 	/**
+	 * @param array<array-key, mixed>|null $attributes custom attribute values; null keeps the current ones
 	 * @throws NotFoundException
-	 * @throws ValidationException for unknown schedule, type or group
+	 * @throws ValidationException for unknown schedule, type or group, or invalid attributes
 	 */
-	public function update(int $id, ResourceInput $input): BookableResource {
+	public function update(int $id, ResourceInput $input, ?array $attributes = null): BookableResource {
 		$resource = $this->find($id);
 		$this->validateReferences($input);
-		$resource = $this->resources->update($this->apply($resource, $input));
+		$stored = $this->attributes->valuesOf(AttributeEntity::Resource, [$id])[$id] ?? [];
+		$values = $this->attributes->validate(AttributeEntity::Resource, $attributes, true, $stored);
+		$resource = $this->atomic(function () use ($resource, $input, $values): BookableResource {
+			$resource = $this->resources->update($this->apply($resource, $input));
+			$this->attributes->store(AttributeEntity::Resource, $resource->getId(), $values);
+			return $resource;
+		}, $this->db);
 		$this->rooms->refresh();
 		return $resource;
 	}
 
 	/**
 	 * Delete a resource that was never booked, together with its permissions, administrator groups
-	 * and accessory bindings.
+	 * accessory bindings and attribute values.
 	 *
 	 * @throws NotFoundException
 	 * @throws ConflictException if reservations reference the resource
@@ -125,6 +140,7 @@ final class ResourceService {
 			$this->access->setAdminGroups(AdminScope::Resource, $resource->getId(), []);
 			$this->blackouts->forgetResource($resource->getId());
 			$this->accessoryBindings->deleteByResource($resource->getId());
+			$this->attributes->forget(AttributeEntity::Resource, $resource->getId());
 			$this->resources->delete($resource);
 		}, $this->db);
 		$this->rooms->refresh();

@@ -21,12 +21,14 @@ final readonly class ReservationPlan {
 	/**
 	 * @param non-empty-list<BookableResource> $resources
 	 * @param non-empty-list<Occurrence> $occurrences
+	 * @param array<int, string> $attributes validated custom attribute values
 	 */
 	public function __construct(
 		public array $resources,
 		public array $occurrences,
 		public ReservationStatus $status,
 		public DateTimeZone $timeZone,
+		public array $attributes = [],
 	) {
 	}
 }
