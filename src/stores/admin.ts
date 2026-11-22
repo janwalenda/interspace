@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Accessory, AccessoryInput, AdminScope, Attribute, AttributeInput, AttributeValues, Blackout, Permission, Resource, ResourceGroup, ResourceInput, ResourceType, ScheduleDetails, ScheduleInput, Settings } from '../api/types.ts'
+import type { Accessory, AccessoryInput, AdminScope, Attribute, AttributeInput, AttributeValues, Blackout, Permission, Quota, QuotaInput, Resource, ResourceGroup, ResourceInput, ResourceType, ScheduleDetails, ScheduleInput, Settings } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
@@ -23,6 +23,7 @@ export const useAdminStore = defineStore('admin', () => {
 	const blackouts = ref<Blackout[]>([])
 	const accessories = ref<Accessory[]>([])
 	const attributes = ref<Attribute[]>([])
+	const quotas = ref<Quota[]>([])
 	const loading = ref(false)
 	const loaded = ref(false)
 
@@ -35,7 +36,7 @@ export const useAdminStore = defineStore('admin', () => {
 	async function load(): Promise<void> {
 		loading.value = true
 		try {
-			const [scheduleList, resourceList, typeList, groupList, currentSettings, admins, blackoutList, accessoryList, attributeList] = await Promise.all([
+			const [scheduleList, resourceList, typeList, groupList, currentSettings, admins, blackoutList, accessoryList, attributeList, quotaList] = await Promise.all([
 				api.schedules(),
 				api.resources(),
 				api.resourceTypes(),
@@ -45,6 +46,7 @@ export const useAdminStore = defineStore('admin', () => {
 				api.blackouts(),
 				api.accessories(),
 				api.attributes(),
+				api.quotas(),
 			])
 			schedules.value = await Promise.all(scheduleList.map((schedule) => api.schedule(schedule.id)))
 			resources.value = resourceList
@@ -55,6 +57,7 @@ export const useAdminStore = defineStore('admin', () => {
 			blackouts.value = blackoutList
 			accessories.value = accessoryList
 			attributes.value = attributeList
+			quotas.value = quotaList
 			loaded.value = true
 		} finally {
 			loading.value = false
@@ -227,6 +230,26 @@ export const useAdminStore = defineStore('admin', () => {
 	}
 
 	/**
+	 * Create a quota, or update it when an ID is given.
+	 *
+	 * @param id ID of the quota to update, null to create one
+	 * @param input the quota
+	 */
+	async function saveQuota(id: number | null, input: QuotaInput): Promise<Quota> {
+		const saved = id === null ? await api.createQuota(input) : await api.updateQuota(id, input)
+		quotas.value = upsert(quotas.value, saved)
+		return saved
+	}
+
+	/**
+	 * @param id ID of the quota
+	 */
+	async function deleteQuota(id: number): Promise<void> {
+		await api.deleteQuota(id)
+		quotas.value = quotas.value.filter((quota) => quota.id !== id)
+	}
+
+	/**
 	 * @param changed the new global settings
 	 */
 	async function saveSettings(changed: Settings): Promise<void> {
@@ -259,6 +282,7 @@ export const useAdminStore = defineStore('admin', () => {
 		blackouts,
 		accessories,
 		attributes,
+		quotas,
 		loading,
 		loaded,
 		load,
@@ -278,6 +302,8 @@ export const useAdminStore = defineStore('admin', () => {
 		deleteBlackout,
 		saveAccessory,
 		deleteAccessory,
+		saveQuota,
+		deleteQuota,
 		saveAttribute,
 		deleteAttribute,
 	}

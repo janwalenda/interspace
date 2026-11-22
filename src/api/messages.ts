@@ -71,6 +71,7 @@ export function violationText(violation: RuleViolation, resources: Resource[], t
 	const problem = ((): string => {
 		switch (violation.code) {
 			case 'conflict': return t('interspace', '{resource} is already booked at this time', { resource })
+			case 'quota_exceeded': return quotaText(violation.parameters)
 			case 'blackout': return t('interspace', '{resource} is not available: {reason}', { resource, reason: String(violation.parameters.title ?? '') })
 			case 'in_past': return t('interspace', 'The reservation starts in the past')
 			case 'multi_day_not_allowed': return t('interspace', '{resource} cannot be booked across several days', { resource })
@@ -97,6 +98,26 @@ export function violationText(violation: RuleViolation, resources: Resource[], t
 	}
 	const date = new Intl.DateTimeFormat(getCanonicalLocale(), { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(violation.start))
 	return t('interspace', '{problem} (on {date})', { problem, date })
+}
+
+/**
+ * A broken quota, e.g. "You can book at most 8 hours per week".
+ *
+ * @param parameters amount, unit and period of the quota
+ */
+function quotaText(parameters: Record<string, number | string>): string {
+	const amount = Number(parameters.amount ?? 0)
+	const key = `${parameters.unit}:${parameters.period}`
+	switch (key) {
+		case 'hours:day': return n('interspace', 'You can book at most %n hour per day', 'You can book at most %n hours per day', amount)
+		case 'hours:week': return n('interspace', 'You can book at most %n hour per week', 'You can book at most %n hours per week', amount)
+		case 'hours:month': return n('interspace', 'You can book at most %n hour per month', 'You can book at most %n hours per month', amount)
+		case 'hours:year': return n('interspace', 'You can book at most %n hour per year', 'You can book at most %n hours per year', amount)
+		case 'reservations:day': return n('interspace', 'You can make at most %n reservation per day', 'You can make at most %n reservations per day', amount)
+		case 'reservations:week': return n('interspace', 'You can make at most %n reservation per week', 'You can make at most %n reservations per week', amount)
+		case 'reservations:month': return n('interspace', 'You can make at most %n reservation per month', 'You can make at most %n reservations per month', amount)
+		default: return n('interspace', 'You can make at most %n reservation per year', 'You can make at most %n reservations per year', amount)
+	}
 }
 
 /**

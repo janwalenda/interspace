@@ -14,6 +14,7 @@ use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Db\Permission;
 use OCA\Interspace\Db\PermissionMapper;
+use OCA\Interspace\Db\QuotaMapper;
 use OCA\Interspace\Db\ResourceAccessoryMapper;
 use OCA\Interspace\Db\ResourceGroupMapper;
 use OCA\Interspace\Db\ResourceTypeMapper;
@@ -48,6 +49,7 @@ final class ResourceService {
 	 * @psalm-api instantiated by the Nextcloud DI container
 	 */
 	public function __construct(
+		private readonly QuotaMapper $quotas,
 		private readonly BookableResourceMapper $resources,
 		private readonly ScheduleMapper $schedules,
 		private readonly ResourceTypeMapper $types,
@@ -139,6 +141,7 @@ final class ResourceService {
 			$this->permissions->deleteByResource($resource->getId());
 			$this->access->setAdminGroups(AdminScope::Resource, $resource->getId(), []);
 			$this->blackouts->forgetResource($resource->getId());
+			$this->quotas->deleteByResource($resource->getId());
 			$this->accessoryBindings->deleteByResource($resource->getId());
 			$this->attributes->forget(AttributeEntity::Resource, $resource->getId());
 			$this->resources->delete($resource);
