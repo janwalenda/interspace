@@ -423,6 +423,7 @@ final class ReservationService {
 			$input->participantCount(),
 			$replacedReservationIds,
 			$input->accessoryQuantities(),
+			$ownerUid,
 		);
 		if ($violations !== []) {
 			throw new RuleViolationException($violations);

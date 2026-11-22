@@ -104,6 +104,19 @@ describe('server messages', () => {
 		expect(violationText(violation({ code }), [resource()], 'UTC')).toBe(text)
 	})
 
+	it.each([
+		['hours', 'day', 1, 'You can book at most 1 hour per day'],
+		['hours', 'week', 8, 'You can book at most 8 hours per week'],
+		['hours', 'month', 20, 'You can book at most 20 hours per month'],
+		['hours', 'year', 100, 'You can book at most 100 hours per year'],
+		['reservations', 'day', 1, 'You can make at most 1 reservation per day'],
+		['reservations', 'week', 3, 'You can make at most 3 reservations per week'],
+		['reservations', 'month', 5, 'You can make at most 5 reservations per month'],
+		['reservations', 'year', 9, 'You can make at most 9 reservations per year'],
+	])('explains the quota of %s per %s', (unit, period, amount, text) => {
+		expect(violationText(violation({ code: 'quota_exceeded', parameters: { quotaId: 1, amount, unit, period } }), [resource()], 'UTC')).toBe(text)
+	})
+
 	it('explains failed requests', () => {
 		expect(failureText(new ApiError('Forbidden', 403, null), 'Fallback')).toBe('You are not allowed to do this')
 		expect(failureText(new ApiError('Gone', 404, null), 'Fallback')).toBe('This entry does not exist anymore')

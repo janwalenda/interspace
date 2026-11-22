@@ -98,3 +98,21 @@ test('creates and deletes a custom field', async ({ page }) => {
 	await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
 	await expect(page.getByText(label)).toHaveCount(0)
 })
+
+test('creates and deletes a quota', async ({ page }) => {
+	// An unusual amount identifies the quota among others of the instance.
+	const amount = String(900 + (Date.now() % 99))
+	await page.getByRole('button', { name: 'Add quota' }).click()
+	const dialog = page.getByRole('dialog', { name: 'New quota' })
+	await dialog.getByRole('spinbutton', { name: 'At most' }).fill(amount)
+	await settled(dialog)
+	await page.screenshot({ path: 'test-results/admin-quota-editor.png' })
+	await dialog.getByRole('button', { name: 'Save' }).click()
+	await expect(dialog).toBeHidden()
+	const text = `${amount} hours per week`
+	await expect(page.getByRole('listitem').filter({ hasText: text })).toContainText('everybody, all resources')
+
+	await page.getByRole('button', { name: `Delete ${text}` }).click()
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+	await expect(page.getByText(text)).toHaveCount(0)
+})

@@ -298,3 +298,22 @@ export interface BlackoutInput {
 	end: string
 	recurrence: RecurrenceInput | null
 }
+
+export type QuotaUnit = 'hours' | 'reservations'
+export type QuotaPeriod = 'day' | 'week' | 'month' | 'year'
+
+export interface Quota {
+	id: number
+	unit: QuotaUnit
+	/** hours or reservations per period */
+	amount: number
+	period: QuotaPeriod
+	/** Nextcloud group the quota applies to; everybody if null */
+	groupId: string | null
+	/** only bookings in this schedule count */
+	scheduleId: number | null
+	/** only bookings of this resource count */
+	resourceId: number | null
+}
+
+export type QuotaInput = Omit<Quota, 'id'>

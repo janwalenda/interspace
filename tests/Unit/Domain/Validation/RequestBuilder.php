@@ -11,6 +11,9 @@ namespace OCA\Interspace\Tests\Unit\Domain\Validation;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use OCA\Interspace\Domain\Enum\IsoWeekday;
+use OCA\Interspace\Domain\Enum\QuotaPeriod;
+use OCA\Interspace\Domain\Enum\QuotaUnit;
 use OCA\Interspace\Domain\Enum\ResourceStatus;
 use OCA\Interspace\Domain\Recurrence\Occurrence;
 use OCA\Interspace\Domain\Schedule\SlotDefinition;
@@ -19,6 +22,8 @@ use OCA\Interspace\Domain\Validation\AccessoryBinding;
 use OCA\Interspace\Domain\Validation\ExistingAccessoryBooking;
 use OCA\Interspace\Domain\Validation\ExistingBlackout;
 use OCA\Interspace\Domain\Validation\ExistingBooking;
+use OCA\Interspace\Domain\Validation\OwnerBooking;
+use OCA\Interspace\Domain\Validation\QuotaLimit;
 use OCA\Interspace\Domain\Validation\RequestedAccessory;
 use OCA\Interspace\Domain\Validation\ReservationRequest;
 use OCA\Interspace\Domain\Validation\ResourceConstraints;
@@ -45,6 +50,10 @@ final class RequestBuilder {
 	private array $accessories = [];
 	/** @var list<ExistingAccessoryBooking> */
 	private array $accessoryBookings = [];
+	/** @var list<QuotaLimit> */
+	private array $quotas = [];
+	/** @var list<OwnerBooking> */
+	private array $ownerBookings = [];
 	/** @var list<array{int, string}> */
 	private array $extraResources = [];
 	private ?SlotLayout $layout = null;
@@ -104,6 +113,23 @@ final class RequestBuilder {
 		return $this;
 	}
 
+	/**
+	 * @param positive-int $amount
+	 * @param list<int> $resourceIds resources whose bookings count; empty for all
+	 */
+	public function quota(QuotaUnit $unit, int $amount, QuotaPeriod $period, array $resourceIds = [], IsoWeekday $weekStart = IsoWeekday::Monday): self {
+		$this->quotas[] = new QuotaLimit(count($this->quotas) + 1, $unit, $amount, $period, $resourceIds, new DateTimeZone(self::TZ), $weekStart);
+		return $this;
+	}
+
+	/**
+	 * @param list<int> $resourceIds
+	 */
+	public function ownBooking(string $start, string $end, array $resourceIds = [self::RESOURCE_ID]): self {
+		$this->ownerBookings[] = new OwnerBooking(self::time($start)->getTimestamp(), self::time($end)->getTimestamp(), $resourceIds);
+		return $this;
+	}
+
 	public function accessoryBooked(string $start, string $end, int $quantity, int $accessoryId = self::ACCESSORY_ID): self {
 		$this->accessoryBookings[] = new ExistingAccessoryBooking($accessoryId, self::time($start)->getTimestamp(), self::time($end)->getTimestamp(), $quantity);
 		return $this;
@@ -154,6 +180,8 @@ final class RequestBuilder {
 			blackouts: $this->blackouts,
 			accessories: $this->accessories,
 			accessoryBookings: $this->accessoryBookings,
+			quotas: $this->quotas,
+			ownerBookings: $this->ownerBookings,
 		);
 	}
 

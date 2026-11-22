@@ -30,6 +30,7 @@ final class DeclineTexts {
 			DeclineReason::NO_EVENT, DeclineReason::INVALID => $l->t('The event could not be read.'),
 			DeclineReason::UNKNOWN_ROOM => $l->t('The room does not exist anymore.'),
 			'conflict' => $l->t('%s is already booked at this time.', [$resource]),
+			'quota_exceeded' => $l->t('The event exceeds your booking quota.'),
 			'blackout' => $l->t('%1$s is not available: %2$s', [$resource, (string)($reason->parameters['title'] ?? '')]),
 			'in_past' => $l->t('The event starts in the past.'),
 			'multi_day_not_allowed' => $l->t('%s cannot be booked across several days.', [$resource]),

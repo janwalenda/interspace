@@ -38,6 +38,7 @@ final class ReservationValidator {
 			new Rule\ConflictRule(),
 			new Rule\AccessoryResourceRule(),
 			new Rule\AccessoryAvailabilityRule(),
+			new Rule\QuotaRule(),
 		]);
 	}
 

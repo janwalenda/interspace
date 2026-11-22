@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Accessory, AccessoryInput, AdminGroups, AdminScope, ApiErrorBody, Attribute, AttributeInput, AttributeValues, Blackout, BlackoutConflict, BlackoutConflictMode, BlackoutInput, BlackoutPeriod, BlackoutResult, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion } from './types.ts'
+import type { Accessory, AccessoryInput, AdminGroups, AdminScope, ApiErrorBody, Attribute, AttributeInput, AttributeValues, Blackout, BlackoutConflict, BlackoutConflictMode, BlackoutInput, BlackoutPeriod, BlackoutResult, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Quota, QuotaInput, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion } from './types.ts'
 
 import axios, { isAxiosError } from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
@@ -112,6 +112,10 @@ export const api = {
 	deleteResourceGroup: (id: number) => request<void>('delete', `/resource-groups/${id}`),
 	adminGroups: (scope: AdminScope, scopeId: number | null = null) => request<AdminGroups>('get', `/admins/${scope}`, { params: scopeId === null ? {} : { scopeId } }),
 	setAdminGroups: (scope: AdminScope, scopeId: number | null, groups: string[]) => request<AdminGroups>('put', `/admins/${scope}`, { data: scopeId === null ? { groups } : { groups, scopeId } }),
+	quotas: () => request<Quota[]>('get', '/quotas'),
+	createQuota: (input: QuotaInput) => request<Quota>('post', '/quotas', { data: input }),
+	updateQuota: (id: number, input: QuotaInput) => request<Quota>('put', `/quotas/${id}`, { data: input }),
+	deleteQuota: (id: number) => request<void>('delete', `/quotas/${id}`),
 	blackouts: () => request<Blackout[]>('get', '/blackouts'),
 	blackoutPeriods: (resourceIds: number[], start: string, end: string) => request<BlackoutPeriod[]>('get', '/blackouts/periods', { params: { resourceIds, start, end } }),
 	blackoutConflicts: (input: BlackoutInput) => request<BlackoutConflict[]>('post', '/blackouts/conflicts', { data: input }),

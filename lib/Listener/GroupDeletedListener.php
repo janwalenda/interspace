@@ -11,6 +11,7 @@ namespace OCA\Interspace\Listener;
 
 use OCA\Interspace\Db\AdminAssignmentMapper;
 use OCA\Interspace\Db\PermissionMapper;
+use OCA\Interspace\Db\QuotaMapper;
 use OCA\Interspace\Domain\Enum\PrincipalType;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
@@ -28,6 +29,7 @@ final class GroupDeletedListener implements IEventListener {
 	public function __construct(
 		private readonly PermissionMapper $permissions,
 		private readonly AdminAssignmentMapper $admins,
+		private readonly QuotaMapper $quotas,
 	) {
 	}
 
@@ -39,5 +41,6 @@ final class GroupDeletedListener implements IEventListener {
 		$groupId = $event->getGroup()->getGID();
 		$this->permissions->deleteByPrincipal(PrincipalType::Group, $groupId);
 		$this->admins->deleteByGroup($groupId);
+		$this->quotas->deleteByGroup($groupId);
 	}
 }

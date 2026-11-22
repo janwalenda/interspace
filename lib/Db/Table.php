@@ -33,4 +33,5 @@ final class Table {
 	public const SERIES_ACCESSORIES = 'interspace_ser_accessories';
 	public const ATTRIBUTES = 'interspace_attributes';
 	public const ATTRIBUTE_VALUES = 'interspace_attr_values';
+	public const QUOTAS = 'interspace_quotas';
 }

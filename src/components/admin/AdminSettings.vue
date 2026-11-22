@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
-import type { Accessory, Attribute, AttributeEntity, Blackout, BlackoutResult, Resource, ScheduleDetails } from '../../api/types.ts'
+import type { Accessory, Attribute, AttributeEntity, Blackout, BlackoutResult, Quota, Resource, ScheduleDetails } from '../../api/types.ts'
 
 import { mdiCalendarClock, mdiDelete, mdiPencil, mdiPlus } from '@mdi/js'
 import { showConfirmation, showError, showSuccess } from '@nextcloud/dialogs'
@@ -20,6 +20,7 @@ import AttributeEditor from './AttributeEditor.vue'
 import BlackoutEditor from './BlackoutEditor.vue'
 import CatalogList from './CatalogList.vue'
 import GroupPicker from './GroupPicker.vue'
+import QuotaEditor from './QuotaEditor.vue'
 import ResourceEditor from './ResourceEditor.vue'
 import ScheduleEditor from './ScheduleEditor.vue'
 import { minutesToTime } from '../../admin/forms.ts'
@@ -35,6 +36,7 @@ const scheduleEditor = ref<{ schedule?: ScheduleDetails } | null>(null)
 const resourceEditor = ref<{ resource?: Resource, scheduleId?: number } | null>(null)
 const blackoutEditor = ref<{ blackout?: Blackout } | null>(null)
 const accessoryEditor = ref<{ accessory?: Accessory } | null>(null)
+const quotaEditor = ref<{ quota?: Quota } | null>(null)
 const attributeEditor = ref<{ attribute?: Attribute, entity?: AttributeEntity } | null>(null)
 const ATTRIBUTE_ENTITIES: AttributeEntity[] = ['reservation', 'resource', 'resource_type']
 
@@ -164,6 +166,46 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 	if (confirmed) {
 		await apply(remove, t('interspace', 'Could not delete {name}', { name }))
 	}
+}
+
+/**
+ * A quota in words, e.g. "8 hours per week".
+ *
+ * @param quota the quota
+ */
+function quotaLimit(quota: Quota): string {
+	const hours = quota.unit === 'hours'
+	switch (quota.period) {
+		case 'day': return hours
+			? n('interspace', '%n hour per day', '%n hours per day', quota.amount)
+			: n('interspace', '%n reservation per day', '%n reservations per day', quota.amount)
+		case 'week': return hours
+			? n('interspace', '%n hour per week', '%n hours per week', quota.amount)
+			: n('interspace', '%n reservation per week', '%n reservations per week', quota.amount)
+		case 'month': return hours
+			? n('interspace', '%n hour per month', '%n hours per month', quota.amount)
+			: n('interspace', '%n reservation per month', '%n reservations per month', quota.amount)
+		case 'year': return hours
+			? n('interspace', '%n hour per year', '%n hours per year', quota.amount)
+			: n('interspace', '%n reservation per year', '%n reservations per year', quota.amount)
+	}
+	return String(quota.amount)
+}
+
+/**
+ * Who and what a quota applies to.
+ *
+ * @param quota the quota
+ */
+function quotaScope(quota: Quota): string {
+	const where = quota.resourceId !== null
+		? admin.resources.find((resource) => resource.id === quota.resourceId)?.name ?? String(quota.resourceId)
+		: quota.scheduleId !== null
+			? admin.schedules.find((schedule) => schedule.id === quota.scheduleId)?.name ?? String(quota.scheduleId)
+			: t('interspace', 'all resources')
+	return quota.groupId === null
+		? t('interspace', 'everybody, {where}', { where })
+		: t('interspace', 'group {group}, {where}', { group: quota.groupId, where })
 }
 </script>
 
@@ -312,6 +354,41 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 			</NcSettingsSection>
 
 			<NcSettingsSection
+				:name="t('interspace', 'Quotas')"
+				:description="t('interspace', 'Limit how many hours or reservations people may book per day, week, month or year.')">
+				<p v-if="admin.quotas.length === 0" class="interspace-admin__detail interspace-admin__empty">
+					{{ t('interspace', 'No quotas yet.') }}
+				</p>
+				<ul v-else class="interspace-admin__list">
+					<li v-for="quota in admin.quotas" :key="quota.id" class="interspace-admin__item">
+						<span class="interspace-admin__name">
+							{{ quotaLimit(quota) }}
+							<span class="interspace-admin__detail">{{ quotaScope(quota) }}</span>
+						</span>
+						<NcButton variant="tertiary" :aria-label="t('interspace', 'Edit {name}', { name: quotaLimit(quota) })" @click="quotaEditor = { quota }">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiPencil" />
+							</template>
+						</NcButton>
+						<NcButton
+							variant="tertiary"
+							:aria-label="t('interspace', 'Delete {name}', { name: quotaLimit(quota) })"
+							@click="confirmDelete(quotaLimit(quota), t('interspace', 'Existing reservations are kept.'), () => admin.deleteQuota(quota.id))">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiDelete" />
+							</template>
+						</NcButton>
+					</li>
+				</ul>
+				<NcButton variant="secondary" @click="quotaEditor = {}">
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiPlus" />
+					</template>
+					{{ t('interspace', 'Add quota') }}
+				</NcButton>
+			</NcSettingsSection>
+
+			<NcSettingsSection
 				:name="t('interspace', 'Accessories')"
 				:description="t('interspace', 'Countable add-ons such as projectors that users book together with resources.')">
 				<p v-if="admin.accessories.length === 0" class="interspace-admin__detail interspace-admin__empty">
@@ -396,6 +473,7 @@ async function confirmDelete(name: string, text: string, remove: () => Promise<v
 		<ScheduleEditor v-if="scheduleEditor" v-bind="scheduleEditor" @close="scheduleEditor = null" />
 		<ResourceEditor v-if="resourceEditor" v-bind="resourceEditor" @close="resourceEditor = null" />
 		<AttributeEditor v-if="attributeEditor" v-bind="attributeEditor" @close="attributeEditor = null" />
+		<QuotaEditor v-if="quotaEditor" v-bind="quotaEditor" @close="quotaEditor = null" />
 		<AccessoryEditor v-if="accessoryEditor" v-bind="accessoryEditor" @close="accessoryEditor = null" />
 		<BlackoutEditor
 			v-if="blackoutEditor"

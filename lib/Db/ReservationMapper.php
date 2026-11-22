@@ -66,7 +66,41 @@ final class ReservationMapper extends BaseMapper {
 			$qb->andWhere($qb->expr()->neq('r.series_id', $qb->createNamedParameter($excludeSeriesId, IQueryBuilder::PARAM_INT)));
 		}
 		$qb->orderBy('r.starts_at')->addOrderBy('sr.resource_id')->addOrderBy('r.id');
+		return $this->bookingsOf($qb);
+	}
 
+	/**
+	 * Occupancy by series of one owner that overlaps [start, end), e.g. for quotas.
+	 *
+	 * @param list<ReservationStatus> $statuses only series in one of these statuses are returned
+	 * @return list<ResourceBooking> ordered by start time, then resource
+	 * @throws Exception
+	 */
+	public function findBookingsOfOwner(string $ownerUid, int $start, int $end, array $statuses): array {
+		if ($statuses === [] || $start >= $end) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('r.id', 'r.series_id', 'r.starts_at', 'r.ends_at', 'sr.resource_id', 's.status')
+			->from(Table::RESERVATIONS, 'r')
+			->innerJoin('r', Table::SERIES_RESOURCES, 'sr', $qb->expr()->eq('sr.series_id', 'r.series_id'))
+			->innerJoin('r', Table::SERIES, 's', $qb->expr()->eq('s.id', 'r.series_id'))
+			->where($qb->expr()->eq('s.owner_uid', $qb->createNamedParameter($ownerUid)))
+			->andWhere($qb->expr()->lt('r.starts_at', $qb->createNamedParameter($end, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->gt('r.ends_at', $qb->createNamedParameter($start, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->in('s.status', $qb->createNamedParameter(
+				array_map(static fn (ReservationStatus $status): int => $status->value, $statuses),
+				IQueryBuilder::PARAM_INT_ARRAY,
+			)))
+			->orderBy('r.starts_at')->addOrderBy('sr.resource_id')->addOrderBy('r.id');
+		return $this->bookingsOf($qb);
+	}
+
+	/**
+	 * @return list<ResourceBooking>
+	 * @throws Exception
+	 */
+	private function bookingsOf(IQueryBuilder $qb): array {
 		$result = $qb->executeQuery();
 		$bookings = [];
 		try {

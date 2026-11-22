@@ -32,6 +32,7 @@ OC.L10N.register(
         "Add field for {entity}": "Feld für {entity} hinzufügen",
         "Add group": "Gruppe hinzufügen",
         "Add guest": "Gast hinzufügen",
+        "Add quota": "Kontingent hinzufügen",
         "Add resource to {schedule}": "Ressource zu {schedule} hinzufügen",
         "Add schedule": "Zeitplan hinzufügen",
         "Add slot": "Zeitfenster hinzufügen",
@@ -43,7 +44,9 @@ OC.L10N.register(
         "All occurrences": "Alle Termine",
         "All occurrences must start at the same time and last equally long.": "Alle Termine müssen zur selben Uhrzeit beginnen und gleich lang dauern.",
         "All reservations of this resource are deleted as well.": "Alle Reservierungen dieser Ressource werden ebenfalls gelöscht.",
+        "All resources": "Alle Ressourcen",
         "All resources must belong to the same schedule": "Alle Ressourcen müssen zum selben Zeitplan gehören",
+        "All resources of {schedule}": "Alle Ressourcen von {schedule}",
         "All values of this field are deleted as well.": "Alle Werte dieses Felds werden ebenfalls gelöscht.",
         "All-day events cannot book rooms. Give the event a start and end time.": "Ganztägige Termine können keine Räume buchen. Geben Sie dem Termin eine Anfangs- und Endzeit.",
         "An administrator has not set up any schedules yet.": "Es wurden noch keine Zeitpläne eingerichtet.",
@@ -92,10 +95,12 @@ OC.L10N.register(
         "Could not save the accessory": "Das Zubehör konnte nicht gespeichert werden",
         "Could not save the blackout": "Die Sperrzeit konnte nicht gespeichert werden",
         "Could not save the field": "Das Feld konnte nicht gespeichert werden",
+        "Could not save the quota": "Das Kontingent konnte nicht gespeichert werden",
         "Could not save the reservation": "Die Reservierung konnte nicht gespeichert werden",
         "Could not save the resource": "Die Ressource konnte nicht gespeichert werden",
         "Could not save the schedule": "Der Zeitplan konnte nicht gespeichert werden",
         "Countable add-ons such as projectors that users book together with resources.": "Zählbare Extras wie Beamer, die zusammen mit Ressourcen gebucht werden.",
+        "Counts bookings of": "Zählt Buchungen von",
         "Create a schedule and resources in the administration settings.": "Legen Sie in den Verwaltungseinstellungen einen Zeitplan und Ressourcen an.",
         "Create slots": "Zeitfenster erzeugen",
         "Custom fields": "Eigene Felder",
@@ -113,6 +118,7 @@ OC.L10N.register(
         "Edit accessory": "Zubehör bearbeiten",
         "Edit blackout": "Sperrzeit bearbeiten",
         "Edit field": "Feld bearbeiten",
+        "Edit quota": "Kontingent bearbeiten",
         "Edit reservation": "Reservierung bearbeiten",
         "Edit resource": "Ressource bearbeiten",
         "Edit resource group": "Ressourcengruppe bearbeiten",
@@ -129,6 +135,7 @@ OC.L10N.register(
         "Every day": "Jeden Tag",
         "Everybody involved is notified about the cancellation.": "Alle Beteiligten werden über die Stornierung benachrichtigt.",
         "Everybody may book this resource. Add people or groups to restrict access.": "Alle dürfen diese Ressource buchen. Fügen Sie Personen oder Gruppen hinzu, um den Zugriff einzuschränken.",
+        "Existing reservations are kept.": "Bestehende Reservierungen bleiben erhalten.",
         "Existing reservations in this time": "Bestehende Reservierungen in dieser Zeit",
         "First day of the week": "Erster Tag der Woche",
         "For example ^[A-Z]{2}-[0-9]{3}$ for AB-123": "Zum Beispiel ^[A-Z]{2}-[0-9]{3}$ für AB-123",
@@ -143,6 +150,7 @@ OC.L10N.register(
         "Groups that administer this schedule and its resources": "Gruppen, die diesen Zeitplan und seine Ressourcen verwalten",
         "Guests": "Gäste",
         "Hidden (only administrators see it)": "Versteckt (nur für Administratoren sichtbar)",
+        "Hours": "Stunden",
         "Interspace": "Interspace",
         "Invitation: %s": "Einladung: %s",
         "Invite guests by email": "Gäste per E-Mail einladen",
@@ -154,6 +162,7 @@ OC.L10N.register(
         "Label of slot {number}": "Bezeichnung von Zeitfenster {number}",
         "Last day": "Letzter Tag",
         "Leave a field empty for no limit.": "Lassen Sie ein Feld leer, um keine Grenze zu setzen.",
+        "Limit how many hours or reservations people may book per day, week, month or year.": "Begrenzt, wie viele Stunden oder Reservierungen jemand pro Tag, Woche, Monat oder Jahr buchen darf.",
         "Limited number in stock": "Begrenzter Bestand",
         "Limits per reservation; leave a field empty for no limit.": "Grenzen pro Reservierung; ein leeres Feld bedeutet keine Grenze.",
         "Location": "Ort",
@@ -170,6 +179,7 @@ OC.L10N.register(
         "New accessory": "Neues Zubehör",
         "New blackout": "Neue Sperrzeit",
         "New field": "Neues Feld",
+        "New quota": "Neues Kontingent",
         "New reservation": "Neue Reservierung",
         "New resource": "Neue Ressource",
         "New resource group": "Neue Ressourcengruppe",
@@ -182,6 +192,7 @@ OC.L10N.register(
         "No blackouts yet.": "Noch keine Sperrzeiten.",
         "No bookable times on this day": "An diesem Tag gibt es keine buchbaren Zeiten",
         "No fields yet.": "Noch keine Felder.",
+        "No quotas yet.": "Noch keine Kontingente.",
         "No resource groups yet.": "Noch keine Ressourcengruppen.",
         "No resource types yet.": "Noch keine Ressourcentypen.",
         "No resources": "Keine Ressourcen",
@@ -191,6 +202,7 @@ OC.L10N.register(
         "Number of occurrences": "Anzahl der Termine",
         "Only Interspace administrators can change these settings.": "Nur Interspace-Administratoren können diese Einstellungen ändern.",
         "Only administrators see and change it": "Nur die Verwaltung sieht und ändert es",
+        "Only for members of this group": "Nur für Mitglieder dieser Gruppe",
         "Only schedules without resources can be deleted.": "Nur Zeitpläne ohne Ressourcen können gelöscht werden.",
         "Only this occurrence": "Nur dieser Termin",
         "Only with these resources": "Nur mit diesen Ressourcen",
@@ -199,9 +211,15 @@ OC.L10N.register(
         "Parent group": "Übergeordnete Gruppe",
         "Participants": "Teilnehmende",
         "Pending approval": "Wartet auf Freigabe",
+        "Per day": "Pro Tag",
+        "Per month": "Pro Monat",
+        "Per week": "Pro Woche",
+        "Per year": "Pro Jahr",
+        "Period": "Zeitraum",
         "Position in forms": "Position in Formularen",
         "Position in lists": "Position in Listen",
         "Previous period": "Vorheriger Zeitraum",
+        "Quotas": "Kontingente",
         "Reason": "Grund",
         "Reason (sent to the person who booked)": "Grund (wird der buchenden Person geschickt)",
         "Reason, e.g. maintenance": "Grund, z. B. Wartung",
@@ -257,6 +275,7 @@ OC.L10N.register(
         "Text with several lines": "Mehrzeiliger Text",
         "The end must be after the start": "Das Ende muss nach dem Beginn liegen",
         "The event could not be read.": "Der Termin konnte nicht gelesen werden.",
+        "The event exceeds your booking quota.": "Der Termin überschreitet Ihr Buchungskontingent.",
         "The event has too many occurrences.": "Der Termin hat zu viele Wiederholungen.",
         "The event must start and end at the time slots of %s.": "Der Termin muss an den Zeitfenstern von %s beginnen und enden.",
         "The event starts in the past.": "Der Termin beginnt in der Vergangenheit.",
@@ -291,6 +310,7 @@ OC.L10N.register(
         "Type": "Typ",
         "Types such as room or vehicle help users to find resources.": "Typen wie Raum oder Fahrzeug helfen beim Finden von Ressourcen.",
         "Unavailable (shown, not bookable)": "Nicht verfügbar (sichtbar, nicht buchbar)",
+        "Unit": "Einheit",
         "Unknown time zone": "Unbekannte Zeitzone",
         "Until": "Bis",
         "Until a date": "Bis zu einem Datum",
@@ -298,6 +318,7 @@ OC.L10N.register(
         "Weekly": "Wöchentlich",
         "What happens to them?": "Was passiert mit ihnen?",
         "When": "Wann",
+        "Without a group the quota applies to everybody. Administrators of the booked resources are not limited.": "Ohne Gruppe gilt das Kontingent für alle. Administratoren der gebuchten Ressourcen sind nicht begrenzt.",
         "Without resources, the accessory can be booked with every resource.": "Ohne Ressourcen kann das Zubehör mit jeder Ressource gebucht werden.",
         "Yearly": "Jährlich",
         "Yes": "Ja",
@@ -327,9 +348,41 @@ OC.L10N.register(
             "%1$s muss mindestens %2$s Minute lang gebucht werden.",
             "%1$s muss mindestens %2$s Minuten lang gebucht werden."
         ],
+        "_%n hour per day_::_%n hours per day_": [
+            "%n Stunde pro Tag",
+            "%n Stunden pro Tag"
+        ],
+        "_%n hour per month_::_%n hours per month_": [
+            "%n Stunde pro Monat",
+            "%n Stunden pro Monat"
+        ],
+        "_%n hour per week_::_%n hours per week_": [
+            "%n Stunde pro Woche",
+            "%n Stunden pro Woche"
+        ],
+        "_%n hour per year_::_%n hours per year_": [
+            "%n Stunde pro Jahr",
+            "%n Stunden pro Jahr"
+        ],
         "_%n in stock_::_%n in stock_": [
             "%n vorrätig",
             "%n vorrätig"
+        ],
+        "_%n reservation per day_::_%n reservations per day_": [
+            "%n Reservierung pro Tag",
+            "%n Reservierungen pro Tag"
+        ],
+        "_%n reservation per month_::_%n reservations per month_": [
+            "%n Reservierung pro Monat",
+            "%n Reservierungen pro Monat"
+        ],
+        "_%n reservation per week_::_%n reservations per week_": [
+            "%n Reservierung pro Woche",
+            "%n Reservierungen pro Woche"
+        ],
+        "_%n reservation per year_::_%n reservations per year_": [
+            "%n Reservierung pro Jahr",
+            "%n Reservierungen pro Jahr"
         ],
         "_(and %n more occurrence)_::_(and %n more occurrences)_": [
             "(und %n weiterer Termin)",
@@ -346,6 +399,38 @@ OC.L10N.register(
         "_Only %n × {accessory} is available at this time_::_Only %n × {accessory} are available at this time_": [
             "Zu dieser Zeit ist nur noch %n × {accessory} verfügbar",
             "Zu dieser Zeit sind nur noch %n × {accessory} verfügbar"
+        ],
+        "_You can book at most %n hour per day_::_You can book at most %n hours per day_": [
+            "Sie können höchstens %n Stunde pro Tag buchen",
+            "Sie können höchstens %n Stunden pro Tag buchen"
+        ],
+        "_You can book at most %n hour per month_::_You can book at most %n hours per month_": [
+            "Sie können höchstens %n Stunde pro Monat buchen",
+            "Sie können höchstens %n Stunden pro Monat buchen"
+        ],
+        "_You can book at most %n hour per week_::_You can book at most %n hours per week_": [
+            "Sie können höchstens %n Stunde pro Woche buchen",
+            "Sie können höchstens %n Stunden pro Woche buchen"
+        ],
+        "_You can book at most %n hour per year_::_You can book at most %n hours per year_": [
+            "Sie können höchstens %n Stunde pro Jahr buchen",
+            "Sie können höchstens %n Stunden pro Jahr buchen"
+        ],
+        "_You can make at most %n reservation per day_::_You can make at most %n reservations per day_": [
+            "Sie können höchstens %n Reservierung pro Tag vornehmen",
+            "Sie können höchstens %n Reservierungen pro Tag vornehmen"
+        ],
+        "_You can make at most %n reservation per month_::_You can make at most %n reservations per month_": [
+            "Sie können höchstens %n Reservierung pro Monat vornehmen",
+            "Sie können höchstens %n Reservierungen pro Monat vornehmen"
+        ],
+        "_You can make at most %n reservation per week_::_You can make at most %n reservations per week_": [
+            "Sie können höchstens %n Reservierung pro Woche vornehmen",
+            "Sie können höchstens %n Reservierungen pro Woche vornehmen"
+        ],
+        "_You can make at most %n reservation per year_::_You can make at most %n reservations per year_": [
+            "Sie können höchstens %n Reservierung pro Jahr vornehmen",
+            "Sie können höchstens %n Reservierungen pro Jahr vornehmen"
         ],
         "_{resources}, {when} and %n more time_::_{resources}, {when} and %n more times_": [
             "{resources}, {when} und %n weiteres Mal",
@@ -375,8 +460,11 @@ OC.L10N.register(
             "{timezone}, {hours}, %n Ressource",
             "{timezone}, {hours}, %n Ressourcen"
         ],
+        "all resources": "alle Ressourcen",
         "at least {count}": "mindestens {count}",
         "at most {count}": "höchstens {count}",
+        "everybody, {where}": "alle, {where}",
+        "group {group}, {where}": "Gruppe {group}, {where}",
         "hidden": "versteckt",
         "invited": "eingeladen",
         "needs approval": "braucht Freigabe",

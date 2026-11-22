@@ -15,6 +15,7 @@ import AdminSettings from '../components/admin/AdminSettings.vue'
 import AttributeEditor from '../components/admin/AttributeEditor.vue'
 import BlackoutEditor from '../components/admin/BlackoutEditor.vue'
 import GroupPicker from '../components/admin/GroupPicker.vue'
+import QuotaEditor from '../components/admin/QuotaEditor.vue'
 import ResourceEditor from '../components/admin/ResourceEditor.vue'
 import ScheduleEditor from '../components/admin/ScheduleEditor.vue'
 import { generateSlots } from '../admin/forms.ts'
@@ -41,6 +42,8 @@ const api = vi.hoisted(() => ({
 	deleteAccessory: vi.fn(),
 	attributes: vi.fn(),
 	deleteAttribute: vi.fn(),
+	quotas: vi.fn(),
+	deleteQuota: vi.fn(),
 }))
 const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn(), showConfirmation: vi.fn() }))
 vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
@@ -82,6 +85,10 @@ describe('AdminSettings', () => {
 		api.settings.mockResolvedValue({ pendingBlocksSlots: true })
 		api.adminGroups.mockResolvedValue({ scope: 'app', scopeId: null, groups: ['facility'] })
 		api.permissions.mockResolvedValue([])
+		api.quotas.mockResolvedValue([
+			{ id: 7, unit: 'hours', amount: 8, period: 'week', groupId: 'staff', scheduleId: null, resourceId: 10 },
+			{ id: 8, unit: 'reservations', amount: 1, period: 'day', groupId: null, scheduleId: 1, resourceId: null },
+		])
 		api.attributes.mockResolvedValue([
 			attribute({ required: true }),
 			attribute({ id: 4, entity: 'resource', type: 'select', label: 'Floor', options: ['Ground'], adminOnly: true }),
@@ -258,5 +265,24 @@ describe('AdminSettings', () => {
 		await clickLabelled(page, 'Delete Cost center')
 		expect(api.deleteAttribute).toHaveBeenCalledWith(3)
 		expect(page.text()).not.toContain('Cost center')
+	})
+
+	it('lists quotas in words and deletes them', async () => {
+		api.deleteQuota.mockResolvedValue(undefined)
+		const page = await mountPage()
+
+		expect(page.text()).toContain('8 hours per week')
+		expect(page.text()).toContain('group staff, Room A')
+		expect(page.text()).toContain('1 reservation per day')
+		expect(page.text()).toContain('everybody, Main building')
+		await clickLabelled(page, 'Edit 8 hours per week')
+		expect(page.findComponent(QuotaEditor).props('quota')).toMatchObject({ id: 7 })
+		page.findComponent(QuotaEditor).vm.$emit('close')
+		await flushPromises()
+
+		dialogs.showConfirmation.mockResolvedValueOnce(true)
+		await clickLabelled(page, 'Delete 1 reservation per day')
+		expect(api.deleteQuota).toHaveBeenCalledWith(8)
+		expect(page.text()).not.toContain('1 reservation per day')
 	})
 })

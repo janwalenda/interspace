@@ -147,6 +147,16 @@ namespace OCA\Interspace;
  *     displayNames: array<string, string>,
  * }
  *
+ * @psalm-type InterspaceQuota = array{
+ *     id: int,
+ *     unit: string,
+ *     amount: int,
+ *     period: string,
+ *     groupId: string|null,
+ *     scheduleId: int|null,
+ *     resourceId: int|null,
+ * }
+ *
  * @psalm-type InterspaceBlackout = array{
  *     id: int,
  *     title: string,
