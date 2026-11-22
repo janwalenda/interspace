@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Accessory, ApiErrorBody, Attribute, AttributeValues, Guest, RecurrenceInput, RecurrenceType, Reservation, ReservationInput } from '../api/types.ts'
+import type { Accessory, ApiErrorBody, Attribute, AttributeValues, Guest, RecurrenceInput, RecurrenceType, Reminders, Reservation, ReservationInput } from '../api/types.ts'
 
 import { errorText } from '../api/messages.ts'
 import { attributeInput } from '../attributes.ts'
@@ -46,6 +46,7 @@ export interface ReservationForm {
 	/** quantities keyed by accessory ID */
 	accessories: Record<number, number>
 	attributes: AttributeValues
+	reminders: Reminders
 }
 
 /**
@@ -89,6 +90,7 @@ export function newForm(resourceId: number, start: string, end: string, timeZone
 		guests: [],
 		accessories: {},
 		attributes: {},
+		reminders: { beforeStart: null, beforeEnd: null },
 	}
 }
 
@@ -112,6 +114,7 @@ export function formOf(reservation: Reservation, timeZone: string): ReservationF
 		guests: reservation.guests.map((guest) => ({ ...guest })),
 		accessories: Object.fromEntries(reservation.accessories.map((booked) => [booked.id, booked.quantity])),
 		attributes: { ...reservation.attributes },
+		reminders: { ...reservation.reminders },
 	}
 }
 
@@ -195,6 +198,7 @@ export function toInput(form: ReservationForm, timeZone: string, accessories: Ac
 		guests: form.guests.map((guest) => ({ ...guest })),
 		accessories: bookedAccessories(form.accessories, accessories, form.resourceIds),
 		attributes: attributeInput(form.attributes, attributes),
+		reminders: { ...form.reminders },
 	}
 }
 

@@ -53,6 +53,16 @@ Verify with *Administration settings → Basic settings → Send email*; the mes
 
 The Mailpit UI is at <http://localhost:8025>.
 
+## Background jobs
+
+Reminders (and later auto-release) run as Nextcloud background jobs, so the instance needs cron or
+webcron. To run one at once while developing:
+
+```sh
+docker compose exec --user www-data app php occ background-job:list --class='OCA\Interspace\BackgroundJob\SendReminders'
+docker compose exec --user www-data app php occ background-job:execute <id> --force-execute
+```
+
 ## Integration tests
 
 Integration tests run inside the Nextcloud container against its configured database:

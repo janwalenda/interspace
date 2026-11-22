@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Interspace\Db;
 
 use OCA\Interspace\Domain\Enum\ReservationStatus;
+use OCA\Interspace\Domain\Reminder\ReminderCandidate;
 use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -94,6 +95,55 @@ final class ReservationMapper extends BaseMapper {
 			)))
 			->orderBy('r.starts_at')->addOrderBy('sr.resource_id')->addOrderBy('r.id');
 		return $this->bookingsOf($qb);
+	}
+
+	/**
+	 * Approved occurrences whose series asks for a reminder that may be due within the horizons.
+	 *
+	 * @param int $now occurrences that started (or ended) before now are left out
+	 * @param int $startHorizon latest start whose reminder may be due
+	 * @param int $endHorizon latest end whose reminder may be due
+	 * @return list<ReminderCandidate>
+	 * @throws Exception
+	 */
+	public function findReminderCandidates(int $now, int $startHorizon, int $endHorizon): array {
+		$qb = $this->db->getQueryBuilder();
+		$now = $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT);
+		$qb->select('r.id', 'r.series_id', 'r.starts_at', 'r.ends_at', 's.reminder_start', 's.reminder_end')
+			->from(Table::RESERVATIONS, 'r')
+			->innerJoin('r', Table::SERIES, 's', $qb->expr()->eq('s.id', 'r.series_id'))
+			->where($qb->expr()->eq('s.status', $qb->createNamedParameter(ReservationStatus::Approved->value, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->andX(
+					$qb->expr()->isNotNull('s.reminder_start'),
+					$qb->expr()->gt('r.starts_at', $now),
+					$qb->expr()->lte('r.starts_at', $qb->createNamedParameter($startHorizon, IQueryBuilder::PARAM_INT)),
+				),
+				$qb->expr()->andX(
+					$qb->expr()->isNotNull('s.reminder_end'),
+					$qb->expr()->gt('r.ends_at', $now),
+					$qb->expr()->lte('r.ends_at', $qb->createNamedParameter($endHorizon, IQueryBuilder::PARAM_INT)),
+				),
+			))
+			->orderBy('r.starts_at')
+			->addOrderBy('r.id');
+		$result = $qb->executeQuery();
+		$candidates = [];
+		try {
+			while (($row = $result->fetch()) !== false) {
+				$candidates[] = new ReminderCandidate(
+					reservationId: self::intColumn($row, 'id'),
+					seriesId: self::intColumn($row, 'series_id'),
+					start: self::intColumn($row, 'starts_at'),
+					end: self::intColumn($row, 'ends_at'),
+					beforeStart: ($row['reminder_start'] ?? null) === null ? null : self::intColumn($row, 'reminder_start'),
+					beforeEnd: ($row['reminder_end'] ?? null) === null ? null : self::intColumn($row, 'reminder_end'),
+				);
+			}
+		} finally {
+			$result->closeCursor();
+		}
+		return $candidates;
 	}
 
 	/**

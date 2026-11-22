@@ -63,6 +63,7 @@ final class ReservationSerializerTest extends TestCase {
 			'guests' => [['email' => 'g@example.com', 'name' => 'Guest']],
 			'accessories' => [['id' => 4, 'quantity' => 2]],
 			'attributes' => [8 => true],
+			'reminders' => ['beforeStart' => null, 'beforeEnd' => null],
 			'canEdit' => false,
 			'displayNames' => ['alice' => 'Alice Example', 'bob' => 'Bob Example', 'carol' => 'carol'],
 		], $this->serializer()->reservation($second, $snapshot, false, [8 => true]));

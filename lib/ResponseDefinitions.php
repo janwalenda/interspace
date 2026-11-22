@@ -145,6 +145,7 @@ namespace OCA\Interspace;
  *     attributes: InterspaceAttributeValues,
  *     canEdit: bool,
  *     displayNames: array<string, string>,
+ *     reminders: array{beforeStart: int|null, beforeEnd: int|null},
  * }
  *
  * @psalm-type InterspaceQuota = array{

@@ -24,6 +24,7 @@ import { api, ApiError } from '../api/client.ts'
 import { failureText } from '../api/messages.ts'
 import { attributeText } from '../attributes.ts'
 import { accessorySummary } from '../reservation/accessories.ts'
+import { reminderSummary } from '../reservation/reminders.ts'
 import { formatDateTimeRange } from '../utils/dates.ts'
 
 const props = defineProps<{
@@ -58,6 +59,7 @@ const resourceNames = computed(() => props.resources
 	.filter((resource) => props.occupancy.resourceIds.includes(resource.id))
 	.map((resource) => resource.name)
 	.join(', '))
+const reminderText = computed(() => details.value ? reminderSummary(details.value.reminders) : '')
 const accessoryText = computed(() => accessorySummary(details.value?.accessories ?? [], props.accessories ?? []))
 // The server only sends the values the user may see.
 const attributeRows = computed(() => (props.attributes ?? [])
@@ -175,6 +177,10 @@ watch(() => props.occupancy.id, async () => {
 						<dd>{{ row.text }}</dd>
 					</template>
 				</dl>
+				<template v-if="reminderText">
+					<h3>{{ t('interspace', 'Reminders') }}</h3>
+					<p>{{ reminderText }}</p>
+				</template>
 				<template v-if="accessoryText">
 					<h3>{{ t('interspace', 'Accessories') }}</h3>
 					<p>{{ accessoryText }}</p>

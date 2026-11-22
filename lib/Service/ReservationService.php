@@ -44,6 +44,7 @@ use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\RuleViolationException;
 use OCA\Interspace\Exception\ValidationException;
 use OCA\Interspace\Service\Input\InputReader;
+use OCA\Interspace\Service\Input\Reminders;
 use OCA\Interspace\Service\Input\ReservationInput;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\TTransactional;
@@ -185,6 +186,11 @@ final class ReservationService {
 
 		$replaced = $this->affectedReservations($selected, $scope);
 		$replacedIds = array_map(static fn (Reservation $r): int => $r->getId(), $replaced);
+		if ($input->reminders === null) {
+			// Keep the reminders, also for the new series a split creates.
+			$current = $selected->snapshot->series;
+			$input = $input->withReminders(new Reminders($current->getReminderStart(), $current->getReminderEnd()));
+		}
 		$plannedInput = $scope === ChangeScope::This ? $input->withoutRecurrence() : $input;
 		$plan = $this->plan($actor, $ownerUid, $plannedInput, $replacedIds, $selected->snapshot->attributes);
 
@@ -513,6 +519,10 @@ final class ReservationService {
 		$series->setDescription($input->description);
 		$series->setReservationStatus($status);
 		$series->setRecurrence($input->recurrence === null ? null : json_encode($input->recurrence->toArray(), JSON_THROW_ON_ERROR));
+		if ($input->reminders !== null) {
+			$series->setReminderStart($input->reminders->beforeStart);
+			$series->setReminderEnd($input->reminders->beforeEnd);
+		}
 		$series->setUpdatedAt($this->time->getTime());
 		return $series;
 	}

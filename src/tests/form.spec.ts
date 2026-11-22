@@ -37,6 +37,7 @@ describe('reservation form', () => {
 			guests: [{ email: 'guest@example.com', name: null }],
 			accessories: [],
 			attributes: {},
+			reminders: { beforeStart: null, beforeEnd: null },
 		})
 
 		form.repeat = { ...form.repeat, type: 'daily', end: 'until', until: '2027-07-31' }

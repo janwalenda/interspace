@@ -135,6 +135,7 @@ export interface Reservation {
 	guests: Guest[]
 	accessories: BookedAccessory[]
 	attributes: AttributeValues
+	reminders: Reminders
 	canEdit: boolean
 	/** Display names of the owner, participants and invitees, keyed by user ID. */
 	displayNames: Record<string, string>
@@ -163,6 +164,13 @@ export interface ReservationInput {
 	guests: Guest[]
 	accessories: BookedAccessory[]
 	attributes: AttributeValues
+	reminders: Reminders
+}
+
+/** Minutes before the start and the end to remind everybody involved; null for no reminder. */
+export interface Reminders {
+	beforeStart: number | null
+	beforeEnd: number | null
 }
 
 export interface UserSuggestion {
