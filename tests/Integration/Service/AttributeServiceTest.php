@@ -206,7 +206,10 @@ final class AttributeServiceTest extends DatabaseTestCase {
 		TestUsers::signIn(self::$alice);
 		self::assertSame(['Beamer installed'], array_column($this->data($controller->index(), Http::STATUS_OK), 'label'));
 		$listed = $this->data(Server::get(ResourceController::class)->index(), Http::STATUS_OK);
-		self::assertSame([$id => true], $listed[0]['attributes'] ?? null);
+		// Other resources of the instance may be listed as well; look for the test room.
+		$room = array_values(array_filter($listed, fn (mixed $entry): bool => is_array($entry) && ($entry['id'] ?? null) === $this->room->getId()))[0] ?? null;
+		self::assertIsArray($room);
+		self::assertSame([$id => true], $room['attributes'] ?? null);
 		self::assertSame([[]], array_column($this->data(Server::get(ResourceCatalogController::class)->types(), Http::STATUS_OK), 'attributes'));
 		$booked = $this->data(Server::get(ReservationController::class)->create([$this->room->getId()], 'Sync', '2027-01-11T10:00:00+01:00', '2027-01-11T11:00:00+01:00', attributes: [PHP_INT_MAX => 'x']), Http::STATUS_BAD_REQUEST);
 		self::assertSame('attributes.' . PHP_INT_MAX, $booked['errors'][0]['field'] ?? null);

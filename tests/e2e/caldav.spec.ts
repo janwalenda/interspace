@@ -3,35 +3,20 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import type { APIRequestContext } from '@playwright/test'
+import type { Occupancy } from './api.ts'
 
 import { expect, test } from '@playwright/test'
+import { freeSlot, ocs } from './api.ts'
 
 // Books an Interspace room by inviting it to an event over CalDAV, as the Calendar app does (#51).
 
 const user = process.env.NEXTCLOUD_USER ?? 'admin'
 const password = process.env.NEXTCLOUD_PASSWORD ?? ''
 const calendar = process.env.NEXTCLOUD_CALENDAR ?? 'personal'
-const OCS_HEADERS = { 'OCS-APIRequest': 'true', Accept: 'application/json' }
 const HALF_HOUR = 30 * 60 * 1000
-
-interface Slot { start: string, end: string, bookable: boolean }
-interface Resource { id: number, scheduleId: number, name: string, status: string, access: string | null, requiresApproval: boolean }
-interface Occupancy { start: string, end: string, title: string | null }
 
 test.use({ httpCredentials: { username: user, password, send: 'always' } })
 test.skip(password === '', 'Set NEXTCLOUD_PASSWORD to run end-to-end tests')
-
-/**
- * Data of an OCS response.
- *
- * @param request the API context
- * @param path path below /ocs/v2.php
- */
-async function ocs<T>(request: APIRequestContext, path: string): Promise<T> {
-	const response = await request.get(`/ocs/v2.php${path}`, { headers: OCS_HEADERS })
-	expect(response.ok(), path).toBe(true)
-	return (await response.json() as { ocs: { data: T } }).ocs.data
-}
 
 /**
  * iCalendar timestamp in UTC, e.g. 20271111T090000Z.
@@ -40,24 +25,6 @@ async function ocs<T>(request: APIRequestContext, path: string): Promise<T> {
  */
 function utc(time: Date): string {
 	return time.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
-}
-
-/**
- * A free, bookable slot in the coming weeks of a resource that books without approval.
- *
- * @param request the API context
- */
-async function freeSlot(request: APIRequestContext): Promise<{ resource: Resource, slot: Slot }> {
-	const resources = await ocs<Resource[]>(request, '/apps/interspace/api/v1/resources')
-	const resource = resources.find((candidate) => candidate.status === 'available' && candidate.access === 'book' && !candidate.requiresApproval)
-	test.skip(resource === undefined, 'The test user needs a bookable resource without approval')
-	const from = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
-	const slots = await ocs<Slot[]>(request, `/apps/interspace/api/v1/schedules/${resource!.scheduleId}/slots?from=${from}&days=14`)
-	const bookable = slots.filter((slot) => slot.bookable)
-	const occupied = await ocs<Occupancy[]>(request, `/apps/interspace/api/v1/reservations?resourceIds[]=${resource!.id}&start=${encodeURIComponent(bookable[0]!.start)}&end=${encodeURIComponent(bookable.at(-1)!.end)}`)
-	const slot = bookable.find((candidate) => !occupied.some((entry) => Date.parse(entry.start) < Date.parse(candidate.end) && Date.parse(entry.end) > Date.parse(candidate.start)))
-	test.skip(slot === undefined, 'No free slot in the next two weeks')
-	return { resource: resource!, slot: slot! }
 }
 
 /**
@@ -125,7 +92,7 @@ test('rooms invited from a calendar event are booked by Interspace rules', async
 	const me = await ocs<{ email: string | null }>(request, '/cloud/user')
 	test.skip(!me.email, 'The test user needs an email address to organize events')
 	const organizer = `mailto:${me.email}`
-	const { resource, slot } = await freeSlot(request)
+	const { resource, slot } = await freeSlot(request, { daysAhead: 2, days: 14 })
 	const start = new Date(slot.start)
 	const end = new Date(slot.end)
 	const room = await roomAddress(request, resource.id)
