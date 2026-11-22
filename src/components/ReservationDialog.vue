@@ -6,6 +6,7 @@
 import type { NcSelectUsersModel } from '@nextcloud/vue/components/NcSelectUsers'
 import type { Accessory, Attribute, ChangeScope, Reservation, Resource, RuleViolation, Schedule } from '../api/types.ts'
 import type { ReservationForm } from '../reservation/form.ts'
+import type { ReminderOption } from '../reservation/reminders.ts'
 
 import { t } from '@nextcloud/l10n'
 import { computed, ref, watch } from 'vue'
@@ -26,6 +27,7 @@ import { failureText, violationText } from '../api/messages.ts'
 import { attributeErrors, attributesFor } from '../attributes.ts'
 import { offeredAccessories, quantityLimits, withRequiredQuantities } from '../reservation/accessories.ts'
 import { fieldErrors, formOf, isEmail, newForm, toInput } from '../reservation/form.ts'
+import { BEFORE_END, BEFORE_START, reminderOptions } from '../reservation/reminders.ts'
 import { dateToWall, wallToDate } from '../utils/dates.ts'
 
 type UserOption = NcSelectUsersModel & { id: string }
@@ -118,6 +120,21 @@ function accessoryHint(accessory: Accessory, limits: { min: number, max: number 
 
 // Administrators of a booked resource also see and change admin-only attributes.
 const shownAttributes = computed(() => attributesFor(props.attributes ?? [], 'reservation', props.resources.some((resource) => resource.isAdmin && form.value.resourceIds.includes(resource.id))))
+
+const reminderStartOptions = computed(() => reminderOptions(BEFORE_START, form.value.reminders.beforeStart))
+const reminderEndOptions = computed(() => reminderOptions(BEFORE_END, form.value.reminders.beforeEnd))
+const reminderStart = computed<ReminderOption | undefined>({
+	get: () => reminderStartOptions.value.find((option) => option.id === form.value.reminders.beforeStart),
+	set: (option) => {
+		form.value.reminders.beforeStart = option?.id ?? null
+	},
+})
+const reminderEnd = computed<ReminderOption | undefined>({
+	get: () => reminderEndOptions.value.find((option) => option.id === form.value.reminders.beforeEnd),
+	set: (option) => {
+		form.value.reminders.beforeEnd = option?.id ?? null
+	},
+})
 
 const needsApproval = computed(() => props.resources.some((resource) => form.value.resourceIds.includes(resource.id) && resource.requiresApproval && !resource.isAdmin))
 
@@ -295,6 +312,19 @@ async function save(): Promise<void> {
 			</p>
 
 			<RepeatFields v-model="form.repeat" :error="errors.recurrence" />
+
+			<div class="reservation-dialog__row">
+				<NcSelect
+					v-model="reminderStart"
+					:options="reminderStartOptions"
+					:inputLabel="t('interspace', 'Reminder before the start')"
+					:clearable="false" />
+				<NcSelect
+					v-model="reminderEnd"
+					:options="reminderEndOptions"
+					:inputLabel="t('interspace', 'Reminder before the end')"
+					:clearable="false" />
+			</div>
 
 			<fieldset v-if="accessoryFields.length > 0" class="reservation-dialog__accessories">
 				<legend>{{ t('interspace', 'Accessories') }}</legend>

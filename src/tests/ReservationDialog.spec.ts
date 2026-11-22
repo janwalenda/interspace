@@ -111,6 +111,7 @@ describe('ReservationDialog', () => {
 			guests: [{ email: 'guest@example.com', name: null }],
 			accessories: [],
 			attributes: {},
+			reminders: { beforeStart: null, beforeEnd: null },
 		})
 		expect(dialog.emitted('saved')).toEqual([[created]])
 	})
@@ -335,5 +336,20 @@ describe('ReservationDialog', () => {
 		await flushPromises()
 
 		expect(people.props('options')).toEqual([])
+	})
+
+	it('sets reminders and keeps stored lead times that are not offered', async () => {
+		api.updateReservation.mockResolvedValue(reservation())
+		const dialog = await open({ reservation: reservation({ reminders: { beforeStart: 45, beforeEnd: null } }) })
+
+		const start = dialog.findAllComponents(NcSelect).find((candidate) => (candidate.props() as { inputLabel?: string }).inputLabel === 'Reminder before the start')
+		expect((start?.props() as { options?: { id: number | null }[] }).options?.map((option) => option.id)).toEqual([null, 5, 15, 30, 45, 60, 120, 1440])
+		const end = dialog.findAllComponents(NcSelect).find((candidate) => (candidate.props() as { inputLabel?: string }).inputLabel === 'Reminder before the end')
+		end?.vm.$emit('update:modelValue', { id: 10, label: '10 minutes before' })
+		start?.vm.$emit('update:modelValue', undefined)
+		await flushPromises()
+		await submit()
+
+		expect(api.updateReservation).toHaveBeenCalledWith(100, 'this', expect.objectContaining({ reminders: { beforeStart: null, beforeEnd: 10 } }))
 	})
 })

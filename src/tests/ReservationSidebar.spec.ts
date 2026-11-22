@@ -156,6 +156,15 @@ describe('ReservationSidebar', () => {
 
 		expect(wrapper.text()).not.toContain('Approve')
 	})
+
+	it('shows the reminders', async () => {
+		api.reservation.mockResolvedValue(reservation({ reminders: { beforeStart: 1440, beforeEnd: null } }))
+		const wrapper = mount(ReservationSidebar, { props: { occupancy: occupancy(), resources: [resource()], timeZone: 'Europe/Berlin' } })
+		await flushPromises()
+
+		expect(wrapper.text()).toContain('Reminders')
+		expect(wrapper.text()).toContain('1 day before the start')
+	})
 })
 
 /**

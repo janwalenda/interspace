@@ -100,6 +100,7 @@ final class ReservationSerializer {
 				$snapshot->accessories,
 			),
 			'attributes' => $attributes,
+			'reminders' => ['beforeStart' => $series->getReminderStart(), 'beforeEnd' => $series->getReminderEnd()],
 			'canEdit' => $canEdit,
 			'displayNames' => $displayNames,
 		];

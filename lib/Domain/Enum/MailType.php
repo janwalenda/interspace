@@ -25,4 +25,8 @@ enum MailType: int {
 	case Deleted = 5;
 	case Approved = 6;
 	case Rejected = 7;
+	/** Everybody involved, shortly before a reservation starts. */
+	case ReminderStart = 8;
+	/** Everybody involved, shortly before a reservation ends. */
+	case ReminderEnd = 9;
 }

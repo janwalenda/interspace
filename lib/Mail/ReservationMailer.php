@@ -21,6 +21,7 @@ use OCA\Interspace\Db\SeriesAccessory;
 use OCA\Interspace\Domain\Enum\MailType;
 use OCA\Interspace\Domain\Enum\ParticipantRole;
 use OCA\Interspace\Domain\Enum\ReservationStatus;
+use OCA\Interspace\Domain\Reminder\ReminderKind;
 use OCA\Interspace\Service\NotificationPreferences;
 use OCA\Interspace\Service\PermissionService;
 use OCA\Interspace\Service\ScheduleService;
@@ -99,6 +100,15 @@ final class ReservationMailer {
 
 	public function rejected(SeriesSnapshot $snapshot, string $actorUid, ?string $reason): void {
 		$this->send(MailType::Rejected, $snapshot, $actorUid, $this->without($actorUid, $this->owner($snapshot)), $reason);
+	}
+
+	/**
+	 * Remind everybody involved that an occurrence starts or ends soon.
+	 *
+	 * @param SeriesSnapshot $snapshot the series with only the occurrence to remind of
+	 */
+	public function reminder(SeriesSnapshot $snapshot, ReminderKind $kind): void {
+		$this->send($kind === ReminderKind::Start ? MailType::ReminderStart : MailType::ReminderEnd, $snapshot, '', $this->involved($snapshot));
 	}
 
 	/**
@@ -251,6 +261,8 @@ final class ReservationMailer {
 			MailType::Deleted => [$l->t('Reservation cancelled: %s', [$title]), $l->t('%s cancelled a reservation.', [$actor])],
 			MailType::Approved => [$l->t('Reservation approved: %s', [$title]), $l->t('%s approved the reservation.', [$actor])],
 			MailType::Rejected => [$l->t('Reservation rejected: %s', [$title]), $l->t('%s rejected the reservation.', [$actor])],
+			MailType::ReminderStart => [$l->t('Reminder: %s', [$title]), $l->t('The reservation starts soon.')],
+			MailType::ReminderEnd => [$l->t('Reminder: %s ends soon', [$title]), $l->t('The reservation ends soon.')],
 		};
 	}
 
@@ -278,7 +290,7 @@ final class ReservationMailer {
 		$method = match ($type) {
 			MailType::Created, MailType::Invitation, MailType::Updated, MailType::Approved => IcsBuilder::METHOD_PUBLISH,
 			MailType::Deleted => IcsBuilder::METHOD_CANCEL,
-			MailType::ApprovalRequest, MailType::Rejected => null,
+			MailType::ApprovalRequest, MailType::Rejected, MailType::ReminderStart, MailType::ReminderEnd => null,
 		};
 		if ($method === null) {
 			return null;
