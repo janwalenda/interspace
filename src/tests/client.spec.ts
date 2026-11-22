@@ -32,7 +32,7 @@ describe('API client', () => {
 
 	it('sends changes with their scope and searches Nextcloud users', async () => {
 		axios.request.mockResolvedValue({ data: { ocs: { data: [] } } })
-		const input = { resourceIds: [1], title: 'T', description: null, start: 's', end: 'e', recurrence: null, participants: [], invitees: [], guests: [], accessories: [], attributes: {} }
+		const input = { resourceIds: [1], title: 'T', description: null, start: 's', end: 'e', recurrence: null, participants: [], invitees: [], guests: [], accessories: [], attributes: {}, reminders: { beforeStart: null, beforeEnd: null } }
 
 		await api.updateReservation(5, 'all', input)
 		await api.rejectReservation(5, null)

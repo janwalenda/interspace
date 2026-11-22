@@ -193,6 +193,7 @@ OC.L10N.register(
         "No bookable times on this day": "An diesem Tag gibt es keine buchbaren Zeiten",
         "No fields yet.": "Noch keine Felder.",
         "No quotas yet.": "Noch keine Kontingente.",
+        "No reminder": "Keine Erinnerung",
         "No resource groups yet.": "Noch keine Ressourcengruppen.",
         "No resource types yet.": "Noch keine Ressourcentypen.",
         "No resources": "Keine Ressourcen",
@@ -229,6 +230,11 @@ OC.L10N.register(
         "Reference": "Referenz",
         "Reject": "Ablehnen",
         "Reject reservation": "Reservierung ablehnen",
+        "Reminder before the end": "Erinnerung vor dem Ende",
+        "Reminder before the start": "Erinnerung vor dem Beginn",
+        "Reminder: %s": "Erinnerung: %s",
+        "Reminder: %s ends soon": "Erinnerung: %s endet bald",
+        "Reminders": "Erinnerungen",
         "Remove slot {number}": "Zeitfenster {number} entfernen",
         "Remove {name}": "{name} entfernen",
         "Repeat": "Wiederholen",
@@ -280,8 +286,10 @@ OC.L10N.register(
         "The event must start and end at the time slots of %s.": "Der Termin muss an den Zeitfenstern von %s beginnen und enden.",
         "The event starts in the past.": "Der Termin beginnt in der Vergangenheit.",
         "The maximum must not be smaller than the minimum": "Das Maximum darf nicht kleiner als das Minimum sein",
+        "The reservation ends soon.": "Die Reservierung endet bald.",
         "The reservation must start and end at the time slots of {resource}": "Die Reservierung muss an den Zeitfenstern von {resource} beginnen und enden",
         "The reservation starts in the past": "Die Reservierung beginnt in der Vergangenheit",
+        "The reservation starts soon.": "Die Reservierung beginnt bald.",
         "The resource": "Die Ressource",
         "The resources can be booked again at these times.": "Die Ressourcen lassen sich zu diesen Zeiten wieder buchen.",
         "The room does not exist anymore.": "Den Raum gibt es nicht mehr.",
@@ -348,6 +356,10 @@ OC.L10N.register(
             "%1$s muss mindestens %2$s Minute lang gebucht werden.",
             "%1$s muss mindestens %2$s Minuten lang gebucht werden."
         ],
+        "_%n day_::_%n days_": [
+            "%n Tag",
+            "%n Tage"
+        ],
         "_%n hour per day_::_%n hours per day_": [
             "%n Stunde pro Tag",
             "%n Stunden pro Tag"
@@ -364,9 +376,17 @@ OC.L10N.register(
             "%n Stunde pro Jahr",
             "%n Stunden pro Jahr"
         ],
+        "_%n hour_::_%n hours_": [
+            "%n Stunde",
+            "%n Stunden"
+        ],
         "_%n in stock_::_%n in stock_": [
             "%n vorrätig",
             "%n vorrätig"
+        ],
+        "_%n minute_::_%n minutes_": [
+            "%n Minute",
+            "%n Minuten"
         ],
         "_%n reservation per day_::_%n reservations per day_": [
             "%n Reservierung pro Tag",
@@ -494,6 +514,9 @@ OC.L10N.register(
         "{resource}, {range}: you cannot book this resource": "{resource}, {range}: du kannst diese Ressource nicht buchen",
         "{resource}, {range}: {title}": "{resource}, {range}: {title}",
         "{stock}, only with {resources}": "{stock}, nur mit {resources}",
-        "{stock}, with every resource": "{stock}, mit jeder Ressource"
+        "{stock}, with every resource": "{stock}, mit jeder Ressource",
+        "{time} before": "{time} vorher",
+        "{time} before the end": "{time} vor dem Ende",
+        "{time} before the start": "{time} vor dem Beginn"
     },
 "nplurals=2; plural=(n != 1);");

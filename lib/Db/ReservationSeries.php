@@ -28,6 +28,10 @@ use OCP\DB\Types;
  * @method void setStatus(int $status)
  * @method ?string getRecurrence()
  * @method void setRecurrence(?string $recurrence)
+ * @method ?int getReminderStart()
+ * @method void setReminderStart(?int $reminderStart)
+ * @method ?int getReminderEnd()
+ * @method void setReminderEnd(?int $reminderEnd)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $createdAt)
  * @method int getUpdatedAt()
@@ -40,6 +44,10 @@ final class ReservationSeries extends Entity {
 	protected ?string $description = null;
 	protected int $status = ReservationStatus::Pending->value;
 	protected ?string $recurrence = null;
+	/** minutes before the start to remind; null for no reminder */
+	protected ?int $reminderStart = null;
+	/** minutes before the end to remind; null for no reminder */
+	protected ?int $reminderEnd = null;
 	protected int $createdAt = 0;
 	protected int $updatedAt = 0;
 
@@ -50,6 +58,8 @@ final class ReservationSeries extends Entity {
 		$this->addType('description', Types::TEXT);
 		$this->addType('status', Types::INTEGER);
 		$this->addType('recurrence', Types::TEXT);
+		$this->addType('reminderStart', Types::INTEGER);
+		$this->addType('reminderEnd', Types::INTEGER);
 		$this->addType('createdAt', Types::INTEGER);
 		$this->addType('updatedAt', Types::INTEGER);
 		// Setters only mark changed values; persist defaults of NOT NULL columns on insert as well.

@@ -35,6 +35,7 @@ final readonly class ReservationInput {
 	 * @param list<GuestInput> $guests external guests
 	 * @param list<AccessoryQuantity> $accessories accessories booked for every occurrence
 	 * @param array<array-key, mixed>|null $attributes custom attribute values, checked by the service; null keeps the stored ones
+	 * @param Reminders|null $reminders when to remind; null keeps the stored reminders
 	 */
 	public function __construct(
 		public array $resourceIds,
@@ -48,6 +49,7 @@ final readonly class ReservationInput {
 		public array $guests,
 		public array $accessories = [],
 		public ?array $attributes = null,
+		public ?Reminders $reminders = null,
 	) {
 	}
 
@@ -55,7 +57,14 @@ final readonly class ReservationInput {
 	 * The same reservation without recurrence, for changing a single occurrence.
 	 */
 	public function withoutRecurrence(): self {
-		return new self($this->resourceIds, $this->title, $this->description, $this->start, $this->end, null, $this->participants, $this->invitees, $this->guests, $this->accessories, $this->attributes);
+		return new self($this->resourceIds, $this->title, $this->description, $this->start, $this->end, null, $this->participants, $this->invitees, $this->guests, $this->accessories, $this->attributes, $this->reminders);
+	}
+
+	/**
+	 * The same reservation with the given reminders.
+	 */
+	public function withReminders(Reminders $reminders): self {
+		return new self($this->resourceIds, $this->title, $this->description, $this->start, $this->end, $this->recurrence, $this->participants, $this->invitees, $this->guests, $this->accessories, $this->attributes, $reminders);
 	}
 
 	/**
@@ -64,7 +73,7 @@ final readonly class ReservationInput {
 	 * @param list<AccessoryQuantity> $accessories
 	 */
 	public function withAccessories(array $accessories): self {
-		return new self($this->resourceIds, $this->title, $this->description, $this->start, $this->end, $this->recurrence, $this->participants, $this->invitees, $this->guests, $accessories, $this->attributes);
+		return new self($this->resourceIds, $this->title, $this->description, $this->start, $this->end, $this->recurrence, $this->participants, $this->invitees, $this->guests, $accessories, $this->attributes, $this->reminders);
 	}
 
 	/**
@@ -159,9 +168,20 @@ final readonly class ReservationInput {
 
 		$attributes = $input->optionalObject('attributes');
 
+		$reminders = null;
+		$reminderData = $input->optionalObject('reminders');
+		if ($reminderData !== null) {
+			$reminder = new InputReader($reminderData, 'reminders.');
+			$reminders = new Reminders(
+				$reminder->optionalInt('beforeStart', 0, Reminders::MAX_BEFORE_START),
+				$reminder->optionalInt('beforeEnd', 0, Reminders::MAX_BEFORE_END),
+			);
+			$input->merge($reminder);
+		}
+
 		$input->throwIfInvalid();
 		// Guaranteed by the checks above, which would have recorded errors otherwise.
 		assert($resourceIds !== [] && $start !== null && $end !== null);
-		return new self($resourceIds, $title, $description, $start, $end, $recurrence, $participants, $invitees, $guests, $accessories, $attributes);
+		return new self($resourceIds, $title, $description, $start, $end, $recurrence, $participants, $invitees, $guests, $accessories, $attributes, $reminders);
 	}
 }

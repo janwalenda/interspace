@@ -149,6 +149,7 @@ export function reservation(overrides: Partial<Reservation> = {}): Reservation {
 		attributes: {},
 		canEdit: true,
 		displayNames: { alice: 'Alice Example', bob: 'Bob Example', carol: 'Carol Example' },
+		reminders: { beforeStart: null, beforeEnd: null },
 		...overrides,
 	}
 }
