@@ -62,6 +62,7 @@ final class CoreSchemaTest extends TestCase {
 			Table::SERIES_ACCESSORIES,
 			Table::ATTRIBUTES,
 			Table::ATTRIBUTE_VALUES,
+			Table::QUOTAS,
 		] as $table) {
 			yield $table => [$table];
 		}

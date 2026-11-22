@@ -51,6 +51,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(Rule\ConflictRule::class)]
 #[UsesClass(Rule\AccessoryResourceRule::class)]
 #[UsesClass(Rule\AccessoryAvailabilityRule::class)]
+#[UsesClass(Rule\QuotaRule::class)]
 final class ReservationValidatorTest extends TestCase {
 	public function testValidRequestHasNoViolations(): void {
 		self::assertSame([], ReservationValidator::withDefaultRules()->validate(RequestBuilder::at('2026-11-21 10:00', '2026-11-21 11:00')->build()));

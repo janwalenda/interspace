@@ -27,6 +27,7 @@ use OCA\Interspace\Domain\Validation\AccessoryBinding;
 use OCA\Interspace\Domain\Validation\ExistingAccessoryBooking;
 use OCA\Interspace\Domain\Validation\ExistingBlackout;
 use OCA\Interspace\Domain\Validation\ExistingBooking;
+use OCA\Interspace\Domain\Validation\OwnerBooking;
 use OCA\Interspace\Domain\Validation\RequestedAccessory;
 use OCA\Interspace\Domain\Validation\ReservationRequest;
 use OCA\Interspace\Domain\Validation\ReservationValidator;
@@ -40,6 +41,8 @@ use OCP\IUser;
  */
 final class ReservationChecker {
 	private const SECONDS_PER_MINUTE = 60;
+	/** A leap year in seconds. */
+	private const YEAR = 366 * 86_400;
 
 	private readonly ReservationValidator $validator;
 
@@ -54,6 +57,7 @@ final class ReservationChecker {
 		private readonly ResourceAccessoryMapper $accessoryBindings,
 		private readonly SeriesAccessoryMapper $seriesAccessories,
 		private readonly PermissionService $permissions,
+		private readonly QuotaService $quotas,
 		private readonly SettingsService $settings,
 		private readonly ITimeFactory $time,
 	) {
@@ -66,6 +70,7 @@ final class ReservationChecker {
 	 * @param list<int> $replacedReservationIds occurrences that the change replaces; they do not conflict
 	 * @param array<int, int> $accessoryQuantities requested quantities keyed by accessory ID
 	 * @return list<RuleViolation>
+	 * @param string $ownerUid owner of the reservation, for quotas; defaults to the user
 	 */
 	public function check(
 		IUser $user,
@@ -76,6 +81,7 @@ final class ReservationChecker {
 		int $participantCount,
 		array $replacedReservationIds = [],
 		array $accessoryQuantities = [],
+		string $ownerUid = '',
 	): array {
 		$constraints = array_map(static fn (BookableResource $r): ResourceConstraints => new ResourceConstraints(
 			id: $r->getId(),
@@ -100,6 +106,10 @@ final class ReservationChecker {
 		}
 
 		$accessories = $this->requestedAccessories($resources, $accessoryQuantities);
+		// Administrators of every booked resource are not limited by quotas.
+		$exempt = array_filter($resources, fn (BookableResource $r): bool => !$this->permissions->isResourceAdmin($user, $r)) === [];
+		$quotas = $exempt ? [] : $this->quotas->limitsFor($ownerUid === '' ? $user->getUID() : $ownerUid, $resources);
+
 		return $this->validator->validate(new ReservationRequest(
 			occurrences: $occurrences,
 			resources: $constraints,
@@ -110,6 +120,8 @@ final class ReservationChecker {
 			blackouts: $this->blackoutsAround($resources, $occurrences),
 			accessories: $accessories,
 			accessoryBookings: $this->accessoryBookings($accessories, $occurrences, $replacedReservationIds),
+			quotas: $quotas,
+			ownerBookings: $quotas === [] ? [] : $this->ownerBookings($ownerUid === '' ? $user->getUID() : $ownerUid, $occurrences, $replacedReservationIds),
 		));
 	}
 
@@ -190,6 +202,33 @@ final class ReservationChecker {
 			$t->getEndsAt(),
 			$titles[$t->getBlackoutId()] ?? '',
 		), $times);
+	}
+
+	/**
+	 * The owner's other reservations within a year around the occurrences, so every day, week, month
+	 * and year an occurrence falls in is covered.
+	 *
+	 * @param non-empty-list<Occurrence> $occurrences
+	 * @param list<int> $replacedReservationIds
+	 * @return list<OwnerBooking>
+	 */
+	private function ownerBookings(string $ownerUid, array $occurrences, array $replacedReservationIds): array {
+		$replaced = array_flip($replacedReservationIds);
+		$byReservation = [];
+		foreach ($this->reservations->findBookingsOfOwner(
+			$ownerUid,
+			min(array_map(static fn (Occurrence $o): int => $o->start->getTimestamp(), $occurrences)) - self::YEAR,
+			max(array_map(static fn (Occurrence $o): int => $o->end->getTimestamp(), $occurrences)) + self::YEAR,
+			$this->settings->blockingStatuses(),
+		) as $booking) {
+			if (!isset($replaced[$booking->reservationId])) {
+				$byReservation[$booking->reservationId][] = $booking;
+			}
+		}
+		return array_values(array_map(
+			static fn (array $bookings): OwnerBooking => new OwnerBooking($bookings[0]->startsAt, $bookings[0]->endsAt, array_map(static fn (ResourceBooking $b): int => $b->resourceId, $bookings)),
+			$byReservation,
+		));
 	}
 
 	/**
