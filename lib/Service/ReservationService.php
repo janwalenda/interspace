@@ -37,6 +37,7 @@ use OCA\Interspace\Event\ReservationApprovedEvent;
 use OCA\Interspace\Event\ReservationCreatedEvent;
 use OCA\Interspace\Event\ReservationDeletedEvent;
 use OCA\Interspace\Event\ReservationRejectedEvent;
+use OCA\Interspace\Event\ReservationReleasedEvent;
 use OCA\Interspace\Event\ReservationUpdatedEvent;
 use OCA\Interspace\Exception\ConflictException;
 use OCA\Interspace\Exception\ForbiddenException;
@@ -246,6 +247,34 @@ final class ReservationService {
 		$this->events->dispatchTyped(new ReservationDeletedEvent(
 			new SeriesSnapshot($snapshot->series, $deleted, $snapshot->resourceIds, $snapshot->participants, $snapshot->accessories, $snapshot->attributes),
 			$actor->getUID(),
+		));
+	}
+
+	/**
+	 * Release an occurrence nobody checked in to; everybody involved is told by the released event.
+	 *
+	 * @throws NotFoundException
+	 */
+	public function release(int $reservationId): void {
+		$selected = $this->find($reservationId);
+		$scope = $this->effectiveScope($selected, ChangeScope::This);
+		$released = $this->affectedReservations($selected, $scope);
+
+		$this->atomic(function () use ($selected, $scope, $released): void {
+			if ($scope === ChangeScope::All) {
+				$this->deleteChildren($selected->snapshot->series->getId());
+				$this->series->delete($selected->snapshot->series);
+				return;
+			}
+			foreach ($released as $reservation) {
+				$this->reservations->delete($reservation);
+			}
+		}, $this->db);
+
+		$snapshot = $selected->snapshot;
+		$this->events->dispatchTyped(new ReservationReleasedEvent(
+			new SeriesSnapshot($snapshot->series, $released, $snapshot->resourceIds, $snapshot->participants, $snapshot->accessories, $snapshot->attributes),
+			'',
 		));
 	}
 
@@ -541,6 +570,11 @@ final class ReservationService {
 		$reservations = [];
 		foreach ($plan->occurrences as $index => $occurrence) {
 			$reservation = $existing[$index] ?? new Reservation();
+			if ($reservation->getStartsAt() !== $occurrence->start->getTimestamp()) {
+				// A moved occurrence needs a new check-in.
+				$reservation->setCheckedInAt(null);
+				$reservation->setCheckedOutAt(null);
+			}
 			$reservation->setSeriesId($series->getId());
 			$reservation->setStartsAt($occurrence->start->getTimestamp());
 			$reservation->setEndsAt($occurrence->end->getTimestamp());

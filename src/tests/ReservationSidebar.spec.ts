@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReservationSidebar from '../components/ReservationSidebar.vue'
 import { accessory, attribute, occupancy, reservation, resource } from './fixtures/data.ts'
 
-const api = vi.hoisted(() => ({ reservation: vi.fn(), deleteReservation: vi.fn(), approveReservation: vi.fn(), rejectReservation: vi.fn() }))
+const api = vi.hoisted(() => ({ reservation: vi.fn(), deleteReservation: vi.fn(), approveReservation: vi.fn(), rejectReservation: vi.fn(), checkIn: vi.fn(), checkOut: vi.fn() }))
 const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn() }))
 vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
 vi.mock('@nextcloud/dialogs', () => dialogs)
@@ -19,7 +19,7 @@ const details = reservation()
 
 describe('ReservationSidebar', () => {
 	beforeEach(() => {
-		for (const mock of [api.reservation, api.deleteReservation, api.approveReservation, api.rejectReservation, dialogs.showError, dialogs.showSuccess]) {
+		for (const mock of [api.reservation, api.deleteReservation, api.approveReservation, api.rejectReservation, api.checkIn, api.checkOut, dialogs.showError, dialogs.showSuccess]) {
 			mock.mockReset()
 		}
 	})
@@ -155,6 +155,51 @@ describe('ReservationSidebar', () => {
 		await flushPromises()
 
 		expect(wrapper.text()).not.toContain('Approve')
+	})
+
+	it('checks in and keeps the sidebar open', async () => {
+		const { ApiError } = await import('../api/client.ts')
+		const open = { checkedInAt: null, checkedOutAt: null, releaseAt: '2027-01-11T09:10:00+00:00', canCheckIn: true, canCheckOut: false }
+		api.reservation.mockResolvedValue(reservation({ checkIn: open }))
+		api.checkIn.mockRejectedValueOnce(new ApiError('Too early', 409, { message: 'Too early' }))
+		api.checkIn.mockResolvedValueOnce(reservation({ checkIn: { ...open, checkedInAt: '2027-01-11T08:55:00+00:00', releaseAt: null, canCheckIn: false, canCheckOut: true } }))
+		const wrapper = mount(ReservationSidebar, { props: { occupancy: occupancy(), resources: [resource()], timeZone: 'Europe/Berlin' } })
+		await flushPromises()
+
+		expect(wrapper.text()).toContain('Released at')
+		expect(wrapper.text()).not.toContain('Check out')
+		await buttonOf(wrapper, 'Check in').trigger('click')
+		await flushPromises()
+		expect(dialogs.showError).toHaveBeenCalledWith('Could not check in')
+
+		await buttonOf(wrapper, 'Check in').trigger('click')
+		await flushPromises()
+		expect(api.checkIn).toHaveBeenCalledWith(100)
+		expect(dialogs.showSuccess).toHaveBeenCalledWith('Checked in')
+		expect(wrapper.text()).toContain('Checked in at')
+		expect(wrapper.emitted('changed')).toBeUndefined()
+		expect(wrapper.findAll('button').some((button) => button.text() === 'Check in')).toBe(false)
+	})
+
+	it('checks out early and refreshes the schedule', async () => {
+		api.reservation.mockResolvedValue(reservation({ checkIn: { checkedInAt: '2027-01-11T08:55:00+00:00', checkedOutAt: null, releaseAt: null, canCheckIn: false, canCheckOut: true } }))
+		api.checkOut.mockResolvedValue(reservation())
+		const wrapper = mount(ReservationSidebar, { props: { occupancy: occupancy(), resources: [resource()], timeZone: 'Europe/Berlin' } })
+		await flushPromises()
+
+		await buttonOf(wrapper, 'Check out').trigger('click')
+		await flushPromises()
+
+		expect(api.checkOut).toHaveBeenCalledWith(100)
+		expect(wrapper.emitted('changed')).toHaveLength(1)
+	})
+
+	it('hides check-in on resources that do not require it', async () => {
+		api.reservation.mockResolvedValue(reservation())
+		const wrapper = mount(ReservationSidebar, { props: { occupancy: occupancy(), resources: [resource()], timeZone: 'Europe/Berlin' } })
+		await flushPromises()
+
+		expect(wrapper.text()).not.toContain('Check-in')
 	})
 
 	it('shows the reminders', async () => {

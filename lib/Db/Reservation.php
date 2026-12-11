@@ -21,16 +21,24 @@ use OCP\DB\Types;
  * @method void setStartsAt(int $startsAt)
  * @method int getEndsAt()
  * @method void setEndsAt(int $endsAt)
+ * @method ?int getCheckedInAt()
+ * @method void setCheckedInAt(?int $checkedInAt)
+ * @method ?int getCheckedOutAt()
+ * @method void setCheckedOutAt(?int $checkedOutAt)
  */
 final class Reservation extends Entity {
 	protected int $seriesId = 0;
 	protected int $startsAt = 0;
 	protected int $endsAt = 0;
+	protected ?int $checkedInAt = null;
+	protected ?int $checkedOutAt = null;
 
 	public function __construct() {
 		$this->addType('seriesId', Types::INTEGER);
 		$this->addType('startsAt', Types::INTEGER);
 		$this->addType('endsAt', Types::INTEGER);
+		$this->addType('checkedInAt', Types::INTEGER);
+		$this->addType('checkedOutAt', Types::INTEGER);
 		// Setters only mark changed values; persist defaults of NOT NULL columns on insert as well.
 		// Entity::fromRow() resets these marks, so loaded entities are unaffected.
 		$this->markFieldUpdated('seriesId');

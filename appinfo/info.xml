@@ -25,7 +25,7 @@
 * Berechtigungen über Nextcloud-Benutzer und -Gruppen
 * E-Mail-Benachrichtigungen über den Nextcloud-Mailer
 ]]></description>
-	<version>0.7.0</version>
+	<version>0.8.0</version>
 	<licence>agpl</licence>
 	<author>Interspace contributors</author>
 	<namespace>Interspace</namespace>
@@ -39,6 +39,7 @@
 	</dependencies>
 	<background-jobs>
 		<job>OCA\Interspace\BackgroundJob\SendReminders</job>
+		<job>OCA\Interspace\BackgroundJob\ReleaseUnclaimed</job>
 	</background-jobs>
 	<navigations>
 		<navigation>

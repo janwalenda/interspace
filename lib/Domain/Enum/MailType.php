@@ -29,4 +29,6 @@ enum MailType: int {
 	case ReminderStart = 8;
 	/** Everybody involved, shortly before a reservation ends. */
 	case ReminderEnd = 9;
+	/** Everybody involved, when an occurrence was released because nobody checked in. */
+	case Released = 10;
 }
