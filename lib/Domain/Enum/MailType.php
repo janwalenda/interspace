@@ -31,4 +31,6 @@ enum MailType: int {
 	case ReminderEnd = 9;
 	/** Everybody involved, when an occurrence was released because nobody checked in. */
 	case Released = 10;
+	/** A user on the waitlist, when the time they wait for is free again. */
+	case WaitlistAvailable = 11;
 }

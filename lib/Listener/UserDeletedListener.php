@@ -13,13 +13,15 @@ use OCA\Interspace\Db\CalendarLinkMapper;
 use OCA\Interspace\Db\CalendarTokenMapper;
 use OCA\Interspace\Db\ParticipantMapper;
 use OCA\Interspace\Db\PermissionMapper;
+use OCA\Interspace\Db\WaitlistRequestMapper;
 use OCA\Interspace\Domain\Enum\PrincipalType;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\User\Events\UserDeletedEvent;
 
 /**
- * Removes permissions, participations, calendar tokens and calendar links of deleted users.
+ * Removes permissions, participations, calendar tokens, calendar links and waitlist requests of
+ * deleted users.
  * Reservation series owned by the user are kept as history.
  *
  * @template-implements IEventListener<Event>
@@ -33,6 +35,7 @@ final class UserDeletedListener implements IEventListener {
 		private readonly ParticipantMapper $participants,
 		private readonly CalendarTokenMapper $tokens,
 		private readonly CalendarLinkMapper $calendarLinks,
+		private readonly WaitlistRequestMapper $waitlist,
 	) {
 	}
 
@@ -46,5 +49,6 @@ final class UserDeletedListener implements IEventListener {
 		$this->participants->deleteByUser($userId);
 		$this->tokens->deleteByOwner($userId);
 		$this->calendarLinks->deleteByOrganizer($userId);
+		$this->waitlist->deleteByUser($userId);
 	}
 }

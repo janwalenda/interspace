@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReservationSidebar from '../components/ReservationSidebar.vue'
 import { accessory, attribute, occupancy, reservation, resource } from './fixtures/data.ts'
 
-const api = vi.hoisted(() => ({ reservation: vi.fn(), deleteReservation: vi.fn(), approveReservation: vi.fn(), rejectReservation: vi.fn(), checkIn: vi.fn(), checkOut: vi.fn() }))
+const api = vi.hoisted(() => ({ reservation: vi.fn(), deleteReservation: vi.fn(), approveReservation: vi.fn(), rejectReservation: vi.fn(), checkIn: vi.fn(), checkOut: vi.fn(), joinWaitlist: vi.fn() }))
 const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn() }))
 vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
 vi.mock('@nextcloud/dialogs', () => dialogs)
@@ -19,7 +19,7 @@ const details = reservation()
 
 describe('ReservationSidebar', () => {
 	beforeEach(() => {
-		for (const mock of [api.reservation, api.deleteReservation, api.approveReservation, api.rejectReservation, api.checkIn, api.checkOut, dialogs.showError, dialogs.showSuccess]) {
+		for (const mock of [api.reservation, api.deleteReservation, api.approveReservation, api.rejectReservation, api.checkIn, api.checkOut, api.joinWaitlist, dialogs.showError, dialogs.showSuccess]) {
 			mock.mockReset()
 		}
 	})
@@ -200,6 +200,42 @@ describe('ReservationSidebar', () => {
 		await flushPromises()
 
 		expect(wrapper.text()).not.toContain('Check-in')
+	})
+
+	it('lets people wait for a time somebody else booked', async () => {
+		const booked = occupancy({ title: null, reference: null, owner: null, isOwner: false, canEdit: false, start: '2099-01-11T09:00:00+00:00', end: '2099-01-11T10:00:00+00:00', resourceIds: [10, 11] })
+		api.joinWaitlist.mockResolvedValue({ id: 1 })
+		const wrapper = mount(ReservationSidebar, { props: { occupancy: booked, resources: [resource(), resource({ id: 11, access: 'view' })], timeZone: 'Europe/Berlin' } })
+		await flushPromises()
+
+		await buttonOf(wrapper, 'Notify me when it becomes free').trigger('click')
+		await flushPromises()
+
+		expect(api.joinWaitlist.mock.calls).toEqual([[10, '2099-01-11T09:00:00+00:00', '2099-01-11T10:00:00+00:00']])
+		expect(dialogs.showSuccess).toHaveBeenCalledWith('You will get a mail once this time is free')
+		expect(wrapper.text()).toContain('You are on the waitlist for this time.')
+	})
+
+	it('offers no waitlist for own, past or unbookable reservations', async () => {
+		const { ApiError } = await import('../api/client.ts')
+		const future = { title: null, reference: null, owner: null, isOwner: false, canEdit: false, start: '2099-01-11T09:00:00+00:00', end: '2099-01-11T10:00:00+00:00' }
+		for (const [props, resources] of [
+			[{ ...future, isOwner: true }, [resource()]],
+			[{ ...future, start: '2000-01-11T09:00:00+00:00' }, [resource()]],
+			[future, [resource({ access: 'view' })]],
+		] as const) {
+			const wrapper = mount(ReservationSidebar, { props: { occupancy: occupancy(props), resources: [...resources], timeZone: 'Europe/Berlin' } })
+			await flushPromises()
+			expect(wrapper.text()).not.toContain('Notify me')
+			wrapper.unmount()
+		}
+
+		api.joinWaitlist.mockRejectedValue(new ApiError('free', 400, { message: 'free', errors: [{ field: 'start', code: 'already_free', message: 'free' }] }))
+		const wrapper = mount(ReservationSidebar, { props: { occupancy: occupancy(future), resources: [resource()], timeZone: 'Europe/Berlin' } })
+		await flushPromises()
+		await buttonOf(wrapper, 'Notify me when it becomes free').trigger('click')
+		await flushPromises()
+		expect(dialogs.showError).toHaveBeenCalledWith('This time is free, you can book it right away')
 	})
 
 	it('shows the reminders', async () => {

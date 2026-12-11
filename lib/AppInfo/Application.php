@@ -12,6 +12,7 @@ namespace OCA\Interspace\AppInfo;
 use OCA\Interspace\Calendar\CalendarProvider;
 use OCA\Interspace\Calendar\RoomBackend;
 use OCA\Interspace\Event\ReservationApprovedEvent;
+use OCA\Interspace\Event\ReservationCheckedOutEvent;
 use OCA\Interspace\Event\ReservationCreatedEvent;
 use OCA\Interspace\Event\ReservationDeletedEvent;
 use OCA\Interspace\Event\ReservationRejectedEvent;
@@ -22,6 +23,7 @@ use OCA\Interspace\Listener\GroupDeletedListener;
 use OCA\Interspace\Listener\ReservationMailListener;
 use OCA\Interspace\Listener\SabrePluginListener;
 use OCA\Interspace\Listener\UserDeletedListener;
+use OCA\Interspace\Listener\WaitlistListener;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
@@ -63,6 +65,16 @@ final class Application extends App implements IBootstrap {
 			ReservationReleasedEvent::class,
 		] as $event) {
 			$context->registerEventListener($event, ReservationMailListener::class);
+		}
+		// Everything that can free a booked time; ReservationReleasedEvent is dispatched under its own class.
+		foreach ([
+			ReservationDeletedEvent::class,
+			ReservationReleasedEvent::class,
+			ReservationRejectedEvent::class,
+			ReservationUpdatedEvent::class,
+			ReservationCheckedOutEvent::class,
+		] as $event) {
+			$context->registerEventListener($event, WaitlistListener::class);
 		}
 	}
 

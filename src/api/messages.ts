@@ -42,6 +42,9 @@ export function errorText(error: ValidationError): string {
 		case 'line_break': return t('interspace', 'Enter a single line')
 		case 'invalid_pattern': return t('interspace', 'This is not a valid regular expression')
 		case 'options_required': return t('interspace', 'Enter at least one option')
+		case 'already_free': return t('interspace', 'This time is free, you can book it right away')
+		case 'already_started': return t('interspace', 'This time has already started')
+		case 'waitlist_full': return t('interspace', 'You are already waiting for too many times')
 		case 'immutable': return t('interspace', 'This cannot be changed anymore')
 		case 'cycle': return t('interspace', 'A group cannot be placed inside itself or one of its subgroups')
 		case 'unknown_user':

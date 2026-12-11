@@ -15,8 +15,10 @@ import NcSelectUsers from '@nextcloud/vue/components/NcSelectUsers'
 import ReservationDialog from '../components/ReservationDialog.vue'
 import { accessory, attribute, reservation, resource, schedule } from './fixtures/data.ts'
 
-const api = vi.hoisted(() => ({ createReservation: vi.fn(), updateReservation: vi.fn(), searchUsers: vi.fn() }))
+const api = vi.hoisted(() => ({ createReservation: vi.fn(), updateReservation: vi.fn(), searchUsers: vi.fn(), joinWaitlist: vi.fn() }))
+const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn() }))
 vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
+vi.mock('@nextcloud/dialogs', () => dialogs)
 
 const SLOT = { resourceId: 10, start: '2027-01-11T09:00:00+00:00', end: '2027-01-11T10:00:00+00:00' }
 
@@ -74,6 +76,8 @@ describe('ReservationDialog', () => {
 		api.createReservation.mockReset()
 		api.updateReservation.mockReset()
 		api.searchUsers.mockReset()
+		api.joinWaitlist.mockReset()
+		dialogs.showSuccess.mockReset()
 	})
 
 	afterEach(() => {
@@ -212,6 +216,44 @@ describe('ReservationDialog', () => {
 
 		expect(document.body.textContent).toContain('This booking is not possible')
 		expect(document.body.textContent).toContain('Room A is already booked at this time')
+	})
+
+	it('offers the waitlist when only booked times stand in the way', async () => {
+		const { ApiError } = await import('../api/client.ts')
+		api.createReservation.mockRejectedValue(new ApiError('Not allowed', 409, {
+			message: 'Not allowed',
+			violations: [{ code: 'conflict', message: 'Room A is already booked at this time', resourceId: 10, start: null, parameters: {} }],
+		}))
+		api.joinWaitlist.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ id: 1 })
+		const dialog = await open({ slot: SLOT })
+		await submit()
+
+		waitButton()?.click()
+		await flushPromises()
+		expect(document.body.textContent).toContain('Could not join the waitlist')
+		expect(dialog.emitted('close')).toBeUndefined()
+
+		waitButton()?.click()
+		await flushPromises()
+		expect(api.joinWaitlist).toHaveBeenLastCalledWith(10, expect.stringContaining('2027-01-11T10:00:00'), expect.stringContaining('2027-01-11T11:00:00'))
+		expect(dialogs.showSuccess).toHaveBeenCalledWith('You will get a mail once this time is free')
+		expect(dialog.emitted('close')).toHaveLength(1)
+	})
+
+	it('offers no waitlist when other rules are broken', async () => {
+		const { ApiError } = await import('../api/client.ts')
+		api.createReservation.mockRejectedValue(new ApiError('Not allowed', 409, {
+			message: 'Not allowed',
+			violations: [
+				{ code: 'conflict', message: 'Room A is already booked at this time', resourceId: 10, start: null, parameters: {} },
+				{ code: 'in_past', message: 'The reservation starts in the past', resourceId: null, start: null, parameters: {} },
+			],
+		}))
+		await open({ slot: SLOT })
+		await submit()
+
+		expect(document.body.textContent).toContain('This booking is not possible')
+		expect(waitButton()).toBeUndefined()
 	})
 
 	it('reports other failures', async () => {
@@ -353,3 +395,10 @@ describe('ReservationDialog', () => {
 		expect(api.updateReservation).toHaveBeenCalledWith(100, 'this', expect.objectContaining({ reminders: { beforeStart: null, beforeEnd: 10 } }))
 	})
 })
+
+/**
+ * The button to join the waitlist, if the dialog shows it.
+ */
+function waitButton(): HTMLButtonElement | undefined {
+	return [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Notify me when it becomes free')
+}

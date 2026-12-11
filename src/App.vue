@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import type { Occupancy, Reservation, Resource } from './api/types.ts'
 
-import { mdiCalendarClock } from '@mdi/js'
+import { mdiBellRingOutline, mdiCalendarClock } from '@mdi/js'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { computed, onMounted, ref } from 'vue'
@@ -19,6 +19,7 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import ReservationDialog from './components/ReservationDialog.vue'
 import ReservationSidebar from './components/ReservationSidebar.vue'
 import ScheduleView from './components/ScheduleView.vue'
+import WaitlistDialog from './components/WaitlistDialog.vue'
 import { useCatalogStore } from './stores/catalog.ts'
 
 const catalog = useCatalogStore()
@@ -27,6 +28,7 @@ const selectedReservation = ref<Occupancy | null>(null)
 /** what the reservation dialog shows: a free slot to book or a reservation to change */
 const dialog = ref<{ slot: { resourceId: number, start: string, end: string } } | { reservation: Reservation } | null>(null)
 const refreshKey = ref(0)
+const showWaitlist = ref(false)
 
 const schedule = computed(() => catalog.schedules.find((candidate) => candidate.id === selectedScheduleId.value) ?? null)
 const scheduleResources = computed(() => schedule.value ? catalog.resourcesOf(schedule.value.id) : [])
@@ -113,6 +115,15 @@ onMounted(async () => {
 					</template>
 				</NcAppNavigationItem>
 			</template>
+			<template #footer>
+				<ul class="interspace__footer">
+					<NcAppNavigationItem :name="t('interspace', 'Waitlist')" @click="showWaitlist = true">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiBellRingOutline" />
+						</template>
+					</NcAppNavigationItem>
+				</ul>
+			</template>
 		</NcAppNavigation>
 
 		<NcAppContent>
@@ -156,10 +167,21 @@ onMounted(async () => {
 			v-bind="dialog"
 			@saved="saved"
 			@close="dialog = null" />
+
+		<WaitlistDialog
+			v-if="showWaitlist"
+			:resources="catalog.resources"
+			:schedules="catalog.schedules"
+			@close="showWaitlist = false" />
 	</NcContent>
 </template>
 
 <style scoped>
+.interspace__footer {
+	padding: var(--default-grid-baseline);
+	list-style: none;
+}
+
 .interspace__loading {
 	margin-block-start: calc(var(--default-grid-baseline) * 10);
 }
