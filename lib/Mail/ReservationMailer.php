@@ -103,6 +103,13 @@ final class ReservationMailer {
 	}
 
 	/**
+	 * Tell everybody involved that an occurrence was released because nobody checked in.
+	 */
+	public function released(SeriesSnapshot $snapshot): void {
+		$this->send(MailType::Released, $snapshot, '', $this->involved($snapshot));
+	}
+
+	/**
 	 * Remind everybody involved that an occurrence starts or ends soon.
 	 *
 	 * @param SeriesSnapshot $snapshot the series with only the occurrence to remind of
@@ -263,6 +270,7 @@ final class ReservationMailer {
 			MailType::Rejected => [$l->t('Reservation rejected: %s', [$title]), $l->t('%s rejected the reservation.', [$actor])],
 			MailType::ReminderStart => [$l->t('Reminder: %s', [$title]), $l->t('The reservation starts soon.')],
 			MailType::ReminderEnd => [$l->t('Reminder: %s ends soon', [$title]), $l->t('The reservation ends soon.')],
+			MailType::Released => [$l->t('Reservation released: %s', [$title]), $l->t('Nobody checked in, so the reservation was released and others can book the time.')],
 		};
 	}
 
@@ -289,7 +297,7 @@ final class ReservationMailer {
 	private function icsFor(MailType $type, SeriesSnapshot $snapshot, array $resources): ?string {
 		$method = match ($type) {
 			MailType::Created, MailType::Invitation, MailType::Updated, MailType::Approved => IcsBuilder::METHOD_PUBLISH,
-			MailType::Deleted => IcsBuilder::METHOD_CANCEL,
+			MailType::Deleted, MailType::Released => IcsBuilder::METHOD_CANCEL,
 			MailType::ApprovalRequest, MailType::Rejected, MailType::ReminderStart, MailType::ReminderEnd => null,
 		};
 		if ($method === null) {

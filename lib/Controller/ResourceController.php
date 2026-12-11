@@ -121,6 +121,8 @@ final class ResourceController extends OCSController {
 	 * @param int|null $maxParticipants Maximum participants besides the owner
 	 * @param bool $allowMultiDay Whether reservations may span several days
 	 * @param bool $requiresApproval Whether reservations need approval by an administrator
+	 * @param bool $requiresCheckIn Whether people have to check in to their reservations
+	 * @param int|null $autoReleaseAfter Minutes after the start to release reservations nobody checked in to
 	 * @param string|null $color Display color like #0082c9
 	 * @param int|null $sortOrder Position in lists
 	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID
@@ -152,6 +154,8 @@ final class ResourceController extends OCSController {
 		?string $color = null,
 		?int $sortOrder = null,
 		?array $attributes = null,
+		bool $requiresCheckIn = false,
+		?int $autoReleaseAfter = null,
 	): DataResponse {
 		try {
 			$user = $this->userContext->user();
@@ -162,6 +166,7 @@ final class ResourceController extends OCSController {
 				'minDuration' => $minDuration, 'maxDuration' => $maxDuration, 'minNotice' => $minNotice, 'maxNotice' => $maxNotice,
 				'bufferTime' => $bufferTime, 'maxParticipants' => $maxParticipants, 'allowMultiDay' => $allowMultiDay,
 				'requiresApproval' => $requiresApproval, 'color' => $color, 'sortOrder' => $sortOrder,
+				'requiresCheckIn' => $requiresCheckIn, 'autoReleaseAfter' => $autoReleaseAfter,
 			]);
 			return new DataResponse($this->present($user, $this->service->create($input, $attributes)), Http::STATUS_CREATED);
 		} catch (ForbiddenException $e) {
@@ -193,6 +198,8 @@ final class ResourceController extends OCSController {
 	 * @param int|null $maxParticipants Maximum participants besides the owner
 	 * @param bool $allowMultiDay Whether reservations may span several days
 	 * @param bool $requiresApproval Whether reservations need approval by an administrator
+	 * @param bool $requiresCheckIn Whether people have to check in to their reservations
+	 * @param int|null $autoReleaseAfter Minutes after the start to release reservations nobody checked in to
 	 * @param string|null $color Display color like #0082c9
 	 * @param int|null $sortOrder Position in lists
 	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID; null keeps the stored ones
@@ -226,6 +233,8 @@ final class ResourceController extends OCSController {
 		?string $color = null,
 		?int $sortOrder = null,
 		?array $attributes = null,
+		bool $requiresCheckIn = false,
+		?int $autoReleaseAfter = null,
 	): DataResponse {
 		try {
 			$user = $this->userContext->user();
@@ -240,6 +249,7 @@ final class ResourceController extends OCSController {
 				'minDuration' => $minDuration, 'maxDuration' => $maxDuration, 'minNotice' => $minNotice, 'maxNotice' => $maxNotice,
 				'bufferTime' => $bufferTime, 'maxParticipants' => $maxParticipants, 'allowMultiDay' => $allowMultiDay,
 				'requiresApproval' => $requiresApproval, 'color' => $color, 'sortOrder' => $sortOrder,
+				'requiresCheckIn' => $requiresCheckIn, 'autoReleaseAfter' => $autoReleaseAfter,
 			]);
 			return new DataResponse($this->present($user, $this->service->update($id, $input, $attributes)));
 		} catch (ForbiddenException $e) {

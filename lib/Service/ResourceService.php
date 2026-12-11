@@ -243,6 +243,8 @@ final class ResourceService {
 		$resource->setMaxParticipants($input->maxParticipants);
 		$resource->setAllowMultiDay($input->allowMultiDay);
 		$resource->setRequiresApproval($input->requiresApproval);
+		$resource->setRequiresCheckIn($input->requiresCheckIn);
+		$resource->setAutoReleaseAfter($input->autoReleaseAfter);
 		$resource->setColor($input->color);
 		$resource->setSortOrder($input->sortOrder);
 		$resource->setUpdatedAt($this->time->getTime());

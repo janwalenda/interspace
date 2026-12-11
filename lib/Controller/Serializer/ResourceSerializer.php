@@ -50,6 +50,8 @@ final class ResourceSerializer {
 			'maxParticipants' => $resource->getMaxParticipants(),
 			'allowMultiDay' => $resource->getAllowMultiDay(),
 			'requiresApproval' => $resource->getRequiresApproval(),
+			'requiresCheckIn' => $resource->getRequiresCheckIn(),
+			'autoReleaseAfter' => $resource->getAutoReleaseAfter(),
 			'color' => $resource->getColor(),
 			'sortOrder' => $resource->getSortOrder(),
 			'access' => $access?->key(),

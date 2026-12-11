@@ -15,6 +15,7 @@ use DateTimeZone;
 use OCA\Interspace\Db\Participant;
 use OCA\Interspace\Db\Reservation;
 use OCA\Interspace\Db\SeriesAccessory;
+use OCA\Interspace\Domain\CheckIn\CheckInState;
 use OCA\Interspace\Domain\Enum\ParticipantRole;
 use OCA\Interspace\ResponseDefinitions;
 use OCA\Interspace\Service\OccupancyEntry;
@@ -60,7 +61,7 @@ final class ReservationSerializer {
 	 * @param array<int, string|bool> $attributes custom attribute values the viewer may see
 	 * @return InterspaceReservation
 	 */
-	public function reservation(Reservation $reservation, SeriesSnapshot $snapshot, bool $canEdit, array $attributes = []): array {
+	public function reservation(Reservation $reservation, SeriesSnapshot $snapshot, bool $canEdit, array $attributes = [], ?CheckInState $checkIn = null): array {
 		$series = $snapshot->series;
 		$recurrence = $series->getRecurrence();
 		/** @var array<string, mixed>|null $recurrenceData */
@@ -101,6 +102,13 @@ final class ReservationSerializer {
 			),
 			'attributes' => $attributes,
 			'reminders' => ['beforeStart' => $series->getReminderStart(), 'beforeEnd' => $series->getReminderEnd()],
+			'checkIn' => $checkIn === null ? null : [
+				'checkedInAt' => $checkIn->checkedInAt === null ? null : self::time($checkIn->checkedInAt),
+				'checkedOutAt' => $checkIn->checkedOutAt === null ? null : self::time($checkIn->checkedOutAt),
+				'releaseAt' => $checkIn->releaseAt === null ? null : self::time($checkIn->releaseAt),
+				'canCheckIn' => $checkIn->canCheckIn,
+				'canCheckOut' => $checkIn->canCheckOut,
+			],
 			'canEdit' => $canEdit,
 			'displayNames' => $displayNames,
 		];

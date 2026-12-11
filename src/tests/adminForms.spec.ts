@@ -51,4 +51,11 @@ describe('administration forms', () => {
 		expect(cleanResource(entered)).toMatchObject({ name: 'Room', location: null, description: 'Big', minDuration: 30, maxDuration: null, statusReason: null })
 		expect(cleanResource({ ...input, statusReason: ' Repair ' }).statusReason).toBe('Repair')
 	})
+
+	it('only keeps an automatic release for resources that require check-in', () => {
+		const entered = { ...newResource(1), name: 'Room', requiresCheckIn: true, autoReleaseAfter: '10' as unknown as number }
+		expect(cleanResource(entered).autoReleaseAfter).toBe(10)
+		expect(cleanResource({ ...entered, autoReleaseAfter: '' as unknown as number }).autoReleaseAfter).toBeNull()
+		expect(cleanResource({ ...entered, requiresCheckIn: false }).autoReleaseAfter).toBeNull()
+	})
 })

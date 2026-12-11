@@ -13,6 +13,7 @@ use OCA\Interspace\Event\ReservationApprovedEvent;
 use OCA\Interspace\Event\ReservationCreatedEvent;
 use OCA\Interspace\Event\ReservationDeletedEvent;
 use OCA\Interspace\Event\ReservationRejectedEvent;
+use OCA\Interspace\Event\ReservationReleasedEvent;
 use OCA\Interspace\Event\ReservationUpdatedEvent;
 use OCA\Interspace\Mail\ReservationMailer;
 use OCP\EventDispatcher\Event;
@@ -37,6 +38,8 @@ final class ReservationMailListener implements IEventListener {
 		match (true) {
 			$event instanceof ReservationCreatedEvent => $this->mailer->created($event->snapshot, $event->actorUid),
 			$event instanceof ReservationUpdatedEvent => $this->mailer->updated($event->snapshot, $event->actorUid),
+			// Before deletions: a release is a deletion with a mail of its own.
+			$event instanceof ReservationReleasedEvent => $this->mailer->released($event->snapshot),
 			$event instanceof ReservationDeletedEvent => $this->mailer->deleted($event->snapshot, $event->actorUid),
 			$event instanceof ReservationApprovedEvent => $this->mailer->approved($event->snapshot, $event->actorUid),
 			$event instanceof ReservationRejectedEvent => $this->mailer->rejected($event->snapshot, $event->actorUid, $event->reason),

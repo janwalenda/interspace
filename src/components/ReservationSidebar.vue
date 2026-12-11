@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import type { Accessory, Attribute, ChangeScope, Occupancy, Reservation, Resource } from '../api/types.ts'
 
-import { mdiCalendarExport, mdiCheck, mdiClose, mdiDelete, mdiPencil } from '@mdi/js'
+import { mdiCalendarExport, mdiCheck, mdiClose, mdiDelete, mdiLogin, mdiLogout, mdiPencil } from '@mdi/js'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
@@ -24,6 +24,7 @@ import { api, ApiError } from '../api/client.ts'
 import { failureText } from '../api/messages.ts'
 import { attributeText } from '../attributes.ts'
 import { accessorySummary } from '../reservation/accessories.ts'
+import { checkInSummary } from '../reservation/checkIn.ts'
 import { reminderSummary } from '../reservation/reminders.ts'
 import { formatDateTimeRange } from '../utils/dates.ts'
 
@@ -40,7 +41,7 @@ const props = defineProps<{
 const emit = defineEmits<{
 	close: []
 	edit: [reservation: Reservation]
-	/** the reservation was deleted, approved or rejected */
+	/** the reservation was deleted, approved, rejected or checked out */
 	changed: []
 }>()
 
@@ -59,6 +60,7 @@ const resourceNames = computed(() => props.resources
 	.filter((resource) => props.occupancy.resourceIds.includes(resource.id))
 	.map((resource) => resource.name)
 	.join(', '))
+const checkInText = computed(() => details.value?.checkIn ? checkInSummary(details.value.checkIn, props.timeZone) : '')
 const reminderText = computed(() => details.value ? reminderSummary(details.value.reminders) : '')
 const accessoryText = computed(() => accessorySummary(details.value?.accessories ?? [], props.accessories ?? []))
 // The server only sends the values the user may see.
@@ -123,6 +125,28 @@ function reject(): Promise<void> {
 	return act(() => api.rejectReservation(props.occupancy.id, reason === '' ? null : reason), t('interspace', 'Reservation rejected'), t('interspace', 'Could not reject the reservation'))
 }
 
+/**
+ * Check in to the occurrence; the sidebar stays open with the new status.
+ */
+async function checkIn(): Promise<void> {
+	busy.value = true
+	try {
+		details.value = await api.checkIn(props.occupancy.id)
+		showSuccess(t('interspace', 'Checked in'))
+	} catch (error) {
+		showError(failureText(error, t('interspace', 'Could not check in')))
+	} finally {
+		busy.value = false
+	}
+}
+
+/**
+ * Check out early, which frees the rest of the occurrence.
+ */
+function checkOut(): Promise<void> {
+	return act(() => api.checkOut(props.occupancy.id), t('interspace', 'Checked out, the rest of the time is free again'), t('interspace', 'Could not check out'))
+}
+
 const icsUrl = computed(() => generateUrl('/apps/interspace/reservations/{id}.ics', { id: props.occupancy.id }))
 
 watch(() => props.occupancy.id, async () => {
@@ -177,6 +201,34 @@ watch(() => props.occupancy.id, async () => {
 						<dd>{{ row.text }}</dd>
 					</template>
 				</dl>
+				<template v-if="details.checkIn">
+					<h3>{{ t('interspace', 'Check-in') }}</h3>
+					<p class="reservation-sidebar__check-in">
+						{{ checkInText }}
+					</p>
+					<div v-if="details.checkIn.canCheckIn || details.checkIn.canCheckOut" class="reservation-sidebar__actions">
+						<NcButton
+							v-if="details.checkIn.canCheckIn"
+							variant="primary"
+							:disabled="busy"
+							@click="checkIn">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiLogin" />
+							</template>
+							{{ t('interspace', 'Check in') }}
+						</NcButton>
+						<NcButton
+							v-if="details.checkIn.canCheckOut"
+							variant="secondary"
+							:disabled="busy"
+							@click="checkOut">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiLogout" />
+							</template>
+							{{ t('interspace', 'Check out') }}
+						</NcButton>
+					</div>
+				</template>
 				<template v-if="reminderText">
 					<h3>{{ t('interspace', 'Reminders') }}</h3>
 					<p>{{ reminderText }}</p>

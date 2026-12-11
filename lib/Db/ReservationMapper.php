@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\Db;
 
+use OCA\Interspace\Domain\CheckIn\ReleaseCandidate;
 use OCA\Interspace\Domain\Enum\ReservationStatus;
 use OCA\Interspace\Domain\Reminder\ReminderCandidate;
 use OCP\DB\Exception;
@@ -144,6 +145,44 @@ final class ReservationMapper extends BaseMapper {
 			$result->closeCursor();
 		}
 		return $candidates;
+	}
+
+	/**
+	 * Running approved occurrences nobody checked in to, on resources that release such reservations.
+	 *
+	 * @return list<ReleaseCandidate>
+	 * @throws Exception
+	 */
+	public function findReleaseCandidates(int $now): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('r.id', 'r.starts_at', 'r.ends_at', 'res.auto_release_after')
+			->from(Table::RESERVATIONS, 'r')
+			->innerJoin('r', Table::SERIES, 's', $qb->expr()->eq('s.id', 'r.series_id'))
+			->innerJoin('r', Table::SERIES_RESOURCES, 'sr', $qb->expr()->eq('sr.series_id', 'r.series_id'))
+			->innerJoin('sr', Table::RESOURCES, 'res', $qb->expr()->eq('res.id', 'sr.resource_id'))
+			->where($qb->expr()->eq('s.status', $qb->createNamedParameter(ReservationStatus::Approved->value, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('r.checked_in_at'))
+			->andWhere($qb->expr()->lte('r.starts_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->gt('r.ends_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('res.requires_check_in', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
+			->andWhere($qb->expr()->isNotNull('res.auto_release_after'))
+			->orderBy('r.id');
+		$result = $qb->executeQuery();
+		/** @var array<int, ReleaseCandidate> $candidates */
+		$candidates = [];
+		try {
+			while (($row = $result->fetch()) !== false) {
+				$id = self::intColumn($row, 'id');
+				$minutes = self::intColumn($row, 'auto_release_after');
+				$known = $candidates[$id] ?? null;
+				if ($known === null || $minutes < $known->autoReleaseAfter) {
+					$candidates[$id] = new ReleaseCandidate($id, self::intColumn($row, 'starts_at'), self::intColumn($row, 'ends_at'), $minutes);
+				}
+			}
+		} finally {
+			$result->closeCursor();
+		}
+		return array_values($candidates);
 	}
 
 	/**
