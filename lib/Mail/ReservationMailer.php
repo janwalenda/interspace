@@ -45,6 +45,8 @@ use Throwable;
  * - updated, deleted, approved: everybody involved except the person who made the change
  * - rejected: the owner, with the reason
  * - calendar declined: the organizer of a Calendar app event whose room invitation was declined
+ * - released: everybody involved, when nobody checked in
+ * - waitlist available: a user on the waitlist, when the time they wait for is free again
  *
  * Users can opt out per mail type. Failures are logged and never interrupt the booking.
  */
@@ -116,6 +118,39 @@ final class ReservationMailer {
 	 */
 	public function reminder(SeriesSnapshot $snapshot, ReminderKind $kind): void {
 		$this->send($kind === ReminderKind::Start ? MailType::ReminderStart : MailType::ReminderEnd, $snapshot, '', $this->involved($snapshot));
+	}
+
+	/**
+	 * Tell a user on the waitlist that the time they wait for can be booked again.
+	 *
+	 * @param int $start UTC Unix timestamp
+	 * @param int $end UTC Unix timestamp
+	 */
+	public function waitlistAvailable(IUser $user, BookableResource $resource, int $start, int $end): void {
+		$recipient = $this->userRecipient($user);
+		if ($recipient === null || !$this->preferences->isEnabled($user, MailType::WaitlistAvailable)) {
+			return;
+		}
+		$l = $this->l10nFactory->get(Application::APP_ID, $this->l10nFactory->getUserLanguage($user));
+		try {
+			$subject = $l->t('Free again: %s', [$resource->getName()]);
+			$template = $this->mailer->createEMailTemplate(self::TEMPLATE_PREFIX . MailType::WaitlistAvailable->key(), ['resource' => $resource->getName()]);
+			$template->setSubject($subject);
+			$template->addHeader();
+			$template->addHeading($subject);
+			$template->addBodyText($l->t('The time you are waiting for is free again. Book it before somebody else does.'));
+			$template->addBodyListItem($resource->getName(), $l->t('Resources'));
+			$template->addBodyListItem($this->range($start, $end, $this->timeZone([$resource]), $l), $l->t('When'));
+			$template->addBodyButton($l->t('Open Interspace'), $this->urlGenerator->linkToRouteAbsolute(Application::APP_ID . '.page.index'));
+			$template->addFooter();
+
+			$message = $this->mailer->createMessage();
+			$message->setTo([$recipient->email => $recipient->name ?? $recipient->email]);
+			$message->useTemplate($template);
+			$this->mailer->send($message);
+		} catch (Throwable $e) {
+			$this->logger->error('Could not send Interspace notification', ['app' => Application::APP_ID, 'type' => MailType::WaitlistAvailable->key(), 'exception' => $e]);
+		}
 	}
 
 	/**
@@ -271,24 +306,31 @@ final class ReservationMailer {
 			MailType::ReminderStart => [$l->t('Reminder: %s', [$title]), $l->t('The reservation starts soon.')],
 			MailType::ReminderEnd => [$l->t('Reminder: %s ends soon', [$title]), $l->t('The reservation ends soon.')],
 			MailType::Released => [$l->t('Reservation released: %s', [$title]), $l->t('Nobody checked in, so the reservation was released and others can book the time.')],
+			// Not about a reservation, see waitlistAvailable().
+			MailType::WaitlistAvailable => throw new \LogicException('Waitlist mails are not sent for reservations'),
 		};
 	}
 
 	private function when(SeriesSnapshot $snapshot, DateTimeZone $timeZone, IL10N $l): string {
 		$first = $snapshot->reservations[0];
-		$start = $first->getStartsAt();
-		$end = $first->getEndsAt();
-		$sameDay = $this->dateTimeFormatter->formatDate($start, self::DATE_FORMAT, $timeZone, $l) === $this->dateTimeFormatter->formatDate($end - 1, self::DATE_FORMAT, $timeZone, $l)
-			&& $end - $start < self::SECONDS_PER_DAY;
-		$when = $this->dateTimeFormatter->formatDateTime($start, self::DATE_FORMAT, self::TIME_FORMAT, $timeZone, $l) . ' – '
-			. ($sameDay
-				? $this->dateTimeFormatter->formatTime($end, self::TIME_FORMAT, $timeZone, $l)
-				: $this->dateTimeFormatter->formatDateTime($end, self::DATE_FORMAT, self::TIME_FORMAT, $timeZone, $l));
+		$when = $this->range($first->getStartsAt(), $first->getEndsAt(), $timeZone, $l);
 		$more = count($snapshot->reservations) - 1;
 		if ($more > 0) {
 			$when .= ' ' . $l->n('(and %n more occurrence)', '(and %n more occurrences)', $more);
 		}
 		return $when;
+	}
+
+	/**
+	 * A time range like "January 11, 2027, 10:00 – 11:00", with the end date only if it differs.
+	 */
+	private function range(int $start, int $end, DateTimeZone $timeZone, IL10N $l): string {
+		$sameDay = $this->dateTimeFormatter->formatDate($start, self::DATE_FORMAT, $timeZone, $l) === $this->dateTimeFormatter->formatDate($end - 1, self::DATE_FORMAT, $timeZone, $l)
+			&& $end - $start < self::SECONDS_PER_DAY;
+		return $this->dateTimeFormatter->formatDateTime($start, self::DATE_FORMAT, self::TIME_FORMAT, $timeZone, $l) . ' – '
+			. ($sameDay
+				? $this->dateTimeFormatter->formatTime($end, self::TIME_FORMAT, $timeZone, $l)
+				: $this->dateTimeFormatter->formatDateTime($end, self::DATE_FORMAT, self::TIME_FORMAT, $timeZone, $l));
 	}
 
 	/**
@@ -298,7 +340,7 @@ final class ReservationMailer {
 		$method = match ($type) {
 			MailType::Created, MailType::Invitation, MailType::Updated, MailType::Approved => IcsBuilder::METHOD_PUBLISH,
 			MailType::Deleted, MailType::Released => IcsBuilder::METHOD_CANCEL,
-			MailType::ApprovalRequest, MailType::Rejected, MailType::ReminderStart, MailType::ReminderEnd => null,
+			MailType::ApprovalRequest, MailType::Rejected, MailType::ReminderStart, MailType::ReminderEnd, MailType::WaitlistAvailable => null,
 		};
 		if ($method === null) {
 			return null;

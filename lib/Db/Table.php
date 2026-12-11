@@ -35,4 +35,5 @@ final class Table {
 	public const ATTRIBUTE_VALUES = 'interspace_attr_values';
 	public const QUOTAS = 'interspace_quotas';
 	public const REMINDERS_SENT = 'interspace_reminders_sent';
+	public const WAITLIST = 'interspace_waitlist';
 }

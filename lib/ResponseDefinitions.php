@@ -224,6 +224,14 @@ namespace OCA\Interspace;
  *     createdAt: int,
  * }
  *
+ * @psalm-type InterspaceWaitlistEntry = array{
+ *     id: int,
+ *     resourceId: int,
+ *     start: string,
+ *     end: string,
+ *     createdAt: string,
+ * }
+ *
  * @psalm-type InterspaceMe = array{
  *     userId: string,
  *     isAppAdmin: bool,

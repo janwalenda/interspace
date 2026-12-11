@@ -4,10 +4,11 @@
 -->
 <script setup lang="ts">
 import type { NcSelectUsersModel } from '@nextcloud/vue/components/NcSelectUsers'
-import type { Accessory, Attribute, ChangeScope, Reservation, Resource, RuleViolation, Schedule } from '../api/types.ts'
+import type { Accessory, Attribute, ChangeScope, Reservation, ReservationInput, Resource, RuleViolation, Schedule } from '../api/types.ts'
 import type { ReservationForm } from '../reservation/form.ts'
 import type { ReminderOption } from '../reservation/reminders.ts'
 
+import { showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { computed, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -28,6 +29,7 @@ import { attributeErrors, attributesFor } from '../attributes.ts'
 import { offeredAccessories, quantityLimits, withRequiredQuantities } from '../reservation/accessories.ts'
 import { fieldErrors, formOf, isEmail, newForm, toInput } from '../reservation/form.ts'
 import { BEFORE_END, BEFORE_START, reminderOptions } from '../reservation/reminders.ts'
+import { conflictingResourceIds, joinWaitlist } from '../reservation/waitlist.ts'
 import { dateToWall, wallToDate } from '../utils/dates.ts'
 
 type UserOption = NcSelectUsersModel & { id: string }
@@ -65,6 +67,8 @@ const errors = ref<Record<string, string>>({})
 const fieldErrorsByAttribute = ref<Record<number, string>>({})
 const violations = ref<RuleViolation[]>([])
 const failure = ref<string | null>(null)
+/** the booked time a new single reservation failed on, to wait for instead */
+const waitFor = ref<{ resourceIds: number[], start: string, end: string } | null>(null)
 const guestEmail = ref('')
 const guestError = ref('')
 const userOptions = ref<UserOption[]>([])
@@ -234,8 +238,10 @@ async function save(): Promise<void> {
 	fieldErrorsByAttribute.value = {}
 	violations.value = []
 	failure.value = null
+	waitFor.value = null
+	let input: ReservationInput | null = null
 	try {
-		const input = toInput(form.value, props.schedule.timezone, allAccessories.value, shownAttributes.value)
+		input = toInput(form.value, props.schedule.timezone, allAccessories.value, shownAttributes.value)
 		const saved = props.reservation
 			? await api.updateReservation(props.reservation.id, isSeries.value ? scope.value : 'this', input)
 			: await api.createReservation(input)
@@ -246,9 +252,31 @@ async function save(): Promise<void> {
 			fieldErrorsByAttribute.value = attributeErrors(error.body)
 		} else if (error instanceof ApiError && (error.body?.violations?.length ?? 0) > 0) {
 			violations.value = error.body?.violations ?? []
+			const resourceIds = conflictingResourceIds(violations.value)
+			if (!props.reservation && input !== null && input.recurrence === null && resourceIds.length > 0) {
+				waitFor.value = { resourceIds, start: input.start, end: input.end }
+			}
 		} else {
 			failure.value = failureText(error, t('interspace', 'Could not save the reservation'))
 		}
+	} finally {
+		saving.value = false
+	}
+}
+/**
+ * Wait for the booked time instead of booking it, and close the dialog.
+ */
+async function wait(): Promise<void> {
+	if (!waitFor.value) {
+		return
+	}
+	saving.value = true
+	try {
+		await joinWaitlist(waitFor.value.resourceIds, waitFor.value.start, waitFor.value.end)
+		showSuccess(t('interspace', 'You will get a mail once this time is free'))
+		emit('close')
+	} catch (error) {
+		failure.value = failureText(error, t('interspace', 'Could not join the waitlist'))
 	} finally {
 		saving.value = false
 	}
@@ -270,6 +298,13 @@ async function save(): Promise<void> {
 						{{ violationText(violation, resources, schedule.timezone) }}
 					</li>
 				</ul>
+				<NcButton
+					v-if="waitFor"
+					variant="secondary"
+					:disabled="saving"
+					@click="wait">
+					{{ t('interspace', 'Notify me when it becomes free') }}
+				</NcButton>
 			</NcNoteCard>
 			<NcNoteCard v-if="failure" type="error" :text="failure" />
 

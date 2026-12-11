@@ -47,7 +47,7 @@ final class NotificationController extends OCSController {
 	 *
 	 * @return DataResponse<Http::STATUS_OK, InterspaceNotificationPreferences, array{}>|DataResponse<Http::STATUS_FORBIDDEN, InterspaceError, array{}>
 	 *
-	 * 200: Enabled state per mail type (created, invitation, approval_request, updated, deleted, approved, rejected, reminder_start, reminder_end, released)
+	 * 200: Enabled state per mail type (created, invitation, approval_request, updated, deleted, approved, rejected, reminder_start, reminder_end, released, waitlist_available)
 	 * 403: Not signed in
 	 */
 	#[NoAdminRequired]

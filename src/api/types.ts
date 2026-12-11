@@ -172,6 +172,15 @@ export interface ReservationInput {
 	reminders: Reminders
 }
 
+/** A booked time the current user waits for. */
+export interface WaitlistEntry {
+	id: number
+	resourceId: number
+	start: string
+	end: string
+	createdAt: string
+}
+
 export interface CheckIn {
 	checkedInAt: string | null
 	checkedOutAt: string | null

@@ -19,6 +19,8 @@ use OCA\Interspace\Db\Participant;
 use OCA\Interspace\Db\ParticipantMapper;
 use OCA\Interspace\Db\Permission;
 use OCA\Interspace\Db\PermissionMapper;
+use OCA\Interspace\Db\WaitlistRequest;
+use OCA\Interspace\Db\WaitlistRequestMapper;
 use OCA\Interspace\Domain\Enum\AdminScope;
 use OCA\Interspace\Domain\Enum\PermissionLevel;
 use OCA\Interspace\Domain\Enum\PrincipalType;
@@ -39,7 +41,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 final class DeletionListenerTest extends DatabaseTestCase {
 	private const RESOURCE = 7;
 
-	public function testUserDeletionRemovesPermissionsParticipationsTokensAndCalendarLinks(): void {
+	public function testUserDeletionRemovesPermissionsParticipationsTokensCalendarLinksAndWaitlist(): void {
 		$this->permission(PrincipalType::User, 'gone');
 		$this->permission(PrincipalType::User, 'stays');
 		$this->permission(PrincipalType::Group, 'gone');
@@ -53,6 +55,13 @@ final class DeletionListenerTest extends DatabaseTestCase {
 		$link->setOrganizerUid('gone');
 		$link->setCreatedAt(Fixtures::NOW);
 		Server::get(CalendarLinkMapper::class)->insert($link);
+		$request = new WaitlistRequest();
+		$request->setUserId('gone');
+		$request->setResourceId(self::RESOURCE);
+		$request->setStartsAt(Fixtures::NOW + 3_600);
+		$request->setEndsAt(Fixtures::NOW + 7_200);
+		$request->setCreatedAt(Fixtures::NOW);
+		Server::get(WaitlistRequestMapper::class)->insert($request);
 
 		Server::get(UserDeletedListener::class)->handle(new UserDeletedEvent($this->user('gone')));
 
@@ -60,6 +69,7 @@ final class DeletionListenerTest extends DatabaseTestCase {
 		self::assertSame([], Server::get(ParticipantMapper::class)->findBySeries($series->getId()));
 		self::assertSame([], Server::get(CalendarTokenMapper::class)->findByOwner('gone'));
 		self::assertNull(Server::get(CalendarLinkMapper::class)->findBySeries($series->getId()));
+		self::assertSame([], Server::get(WaitlistRequestMapper::class)->findByUser('gone'));
 	}
 
 	public function testGroupDeletionRemovesPermissionsAndAdminAssignments(): void {
