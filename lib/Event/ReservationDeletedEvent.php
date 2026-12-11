@@ -12,5 +12,5 @@ namespace OCA\Interspace\Event;
 /**
  * Dispatched after a reservation series was deleted.
  */
-final class ReservationDeletedEvent extends ReservationEvent {
+class ReservationDeletedEvent extends ReservationEvent {
 }

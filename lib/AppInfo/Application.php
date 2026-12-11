@@ -15,6 +15,7 @@ use OCA\Interspace\Event\ReservationApprovedEvent;
 use OCA\Interspace\Event\ReservationCreatedEvent;
 use OCA\Interspace\Event\ReservationDeletedEvent;
 use OCA\Interspace\Event\ReservationRejectedEvent;
+use OCA\Interspace\Event\ReservationReleasedEvent;
 use OCA\Interspace\Event\ReservationUpdatedEvent;
 use OCA\Interspace\Listener\CalendarReplyListener;
 use OCA\Interspace\Listener\GroupDeletedListener;
@@ -50,7 +51,7 @@ final class Application extends App implements IBootstrap {
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 		$context->registerEventListener(GroupDeletedEvent::class, GroupDeletedListener::class);
 		$context->registerEventListener(SabrePluginListener::EVENT, SabrePluginListener::class);
-		foreach ([ReservationApprovedEvent::class, ReservationRejectedEvent::class, ReservationDeletedEvent::class] as $event) {
+		foreach ([ReservationApprovedEvent::class, ReservationRejectedEvent::class, ReservationDeletedEvent::class, ReservationReleasedEvent::class] as $event) {
 			$context->registerEventListener($event, CalendarReplyListener::class);
 		}
 		foreach ([
@@ -59,6 +60,7 @@ final class Application extends App implements IBootstrap {
 			ReservationDeletedEvent::class,
 			ReservationApprovedEvent::class,
 			ReservationRejectedEvent::class,
+			ReservationReleasedEvent::class,
 		] as $event) {
 			$context->registerEventListener($event, ReservationMailListener::class);
 		}

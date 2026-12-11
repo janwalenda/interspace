@@ -84,6 +84,8 @@ namespace OCA\Interspace;
  *     maxParticipants: int|null,
  *     allowMultiDay: bool,
  *     requiresApproval: bool,
+ *     requiresCheckIn: bool,
+ *     autoReleaseAfter: int|null,
  *     color: string|null,
  *     sortOrder: int|null,
  *     access: string|null,
@@ -146,6 +148,7 @@ namespace OCA\Interspace;
  *     canEdit: bool,
  *     displayNames: array<string, string>,
  *     reminders: array{beforeStart: int|null, beforeEnd: int|null},
+ *     checkIn: array{checkedInAt: string|null, checkedOutAt: string|null, releaseAt: string|null, canCheckIn: bool, canCheckOut: bool}|null,
  * }
  *
  * @psalm-type InterspaceQuota = array{

@@ -239,6 +239,18 @@ async function save(): Promise<void> {
 				<NcCheckboxRadioSwitch v-model="form.allowMultiDay" type="switch">
 					{{ t('interspace', 'Reservations may span several days') }}
 				</NcCheckboxRadioSwitch>
+				<NcCheckboxRadioSwitch v-model="form.requiresCheckIn" type="switch">
+					{{ t('interspace', 'People have to check in when they arrive') }}
+				</NcCheckboxRadioSwitch>
+				<NcTextField
+					v-if="form.requiresCheckIn"
+					:modelValue="form.autoReleaseAfter ?? ''"
+					type="number"
+					min="1"
+					:label="t('interspace', 'Release after … minutes without check-in')"
+					:error="errors.autoReleaseAfter !== undefined"
+					:helperText="errors.autoReleaseAfter ?? t('interspace', 'Leave empty to keep reservations nobody checked in to.')"
+					@update:modelValue="(value) => form.autoReleaseAfter = value === '' ? null : Number(value)" />
 			</fieldset>
 
 			<fieldset v-if="resourceAttributes.length > 0" class="resource-editor__group">

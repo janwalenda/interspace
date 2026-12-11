@@ -18,10 +18,12 @@ use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\RuleViolationException;
 use OCA\Interspace\Exception\ValidationException;
 use OCA\Interspace\ResponseDefinitions;
+use OCA\Interspace\Service\CheckInService;
 use OCA\Interspace\Service\Input\InputReader;
 use OCA\Interspace\Service\Input\ReservationInput;
 use OCA\Interspace\Service\OccupancyEntry;
 use OCA\Interspace\Service\ReservationService;
+use OCA\Interspace\Service\SelectedReservation;
 use OCA\Interspace\Service\SeriesSnapshot;
 use OCA\Interspace\Service\UserContext;
 use OCP\AppFramework\Http;
@@ -30,6 +32,7 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
+use OCP\IUser;
 
 /**
  * Reservations: occupancy of resources, details, booking, changing and cancelling.
@@ -49,6 +52,7 @@ final class ReservationController extends OCSController {
 		private readonly ReservationService $service,
 		private readonly ReservationSerializer $serializer,
 		private readonly UserContext $userContext,
+		private readonly CheckInService $checkIns,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -109,7 +113,7 @@ final class ReservationController extends OCSController {
 			if (!$this->service->canSeeDetails($user, $selected->snapshot)) {
 				throw NotFoundException::entity('Reservation', $id);
 			}
-			return new DataResponse($this->serializer->reservation($selected->reservation, $selected->snapshot, $this->service->canManage($user, $selected->snapshot), $this->service->attributesFor($user, $selected->snapshot)));
+			return new DataResponse($this->detailed($user, $selected));
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (NotFoundException $e) {
@@ -286,6 +290,73 @@ final class ReservationController extends OCSController {
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		}
+	}
+
+	/**
+	 * Check in to an occurrence
+	 *
+	 * Possible from 15 minutes before the start until the end, on resources that require check-in.
+	 *
+	 * @param int $id ID of the occurrence
+	 * @return DataResponse<Http::STATUS_OK, InterspaceReservation, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
+	 *
+	 * 200: Checked in
+	 * 403: Not involved in the reservation
+	 * 404: Reservation not found
+	 * 409: No check-in required, not possible at this time, or already checked in
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/reservations/{id}/check-in', requirements: ['id' => '\d+'])]
+	public function checkIn(int $id): DataResponse {
+		try {
+			$user = $this->userContext->user();
+			return new DataResponse($this->detailed($user, $this->checkIns->checkIn($user, $id)));
+		} catch (ForbiddenException $e) {
+			return $this->forbidden($e);
+		} catch (NotFoundException $e) {
+			return $this->notFound($e);
+		} catch (ConflictException $e) {
+			return $this->conflict($e);
+		}
+	}
+
+	/**
+	 * Check out of an occurrence early, which frees the rest of its time
+	 *
+	 * @param int $id ID of the occurrence
+	 * @return DataResponse<Http::STATUS_OK, InterspaceReservation, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
+	 *
+	 * 200: Checked out
+	 * 403: Not involved in the reservation
+	 * 404: Reservation not found
+	 * 409: Not checked in, already checked out or already over
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/reservations/{id}/check-out', requirements: ['id' => '\d+'])]
+	public function checkOut(int $id): DataResponse {
+		try {
+			$user = $this->userContext->user();
+			return new DataResponse($this->detailed($user, $this->checkIns->checkOut($user, $id)));
+		} catch (ForbiddenException $e) {
+			return $this->forbidden($e);
+		} catch (NotFoundException $e) {
+			return $this->notFound($e);
+		} catch (ConflictException $e) {
+			return $this->conflict($e);
+		}
+	}
+
+	/**
+	 * @return InterspaceReservation
+	 */
+	private function detailed(IUser $user, SelectedReservation $selected): array {
+		return $this->serializer->reservation(
+			$selected->reservation,
+			$selected->snapshot,
+			$this->service->canManage($user, $selected->snapshot),
+			$this->service->attributesFor($user, $selected->snapshot),
+			$this->checkIns->state($user, $selected->reservation, $selected->snapshot),
+		);
 	}
 
 	/**

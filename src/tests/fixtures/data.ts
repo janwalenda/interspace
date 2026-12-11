@@ -38,6 +38,8 @@ export function resource(overrides: Partial<Resource> = {}): Resource {
 		maxParticipants: null,
 		allowMultiDay: false,
 		requiresApproval: false,
+		requiresCheckIn: false,
+		autoReleaseAfter: null,
 		color: null,
 		sortOrder: null,
 		access: 'book',
@@ -150,6 +152,7 @@ export function reservation(overrides: Partial<Reservation> = {}): Reservation {
 		canEdit: true,
 		displayNames: { alice: 'Alice Example', bob: 'Bob Example', carol: 'Carol Example' },
 		reminders: { beforeStart: null, beforeEnd: null },
+		checkIn: null,
 		...overrides,
 	}
 }

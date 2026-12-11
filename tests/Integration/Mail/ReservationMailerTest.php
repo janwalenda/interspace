@@ -190,6 +190,17 @@ final class ReservationMailerTest extends DatabaseTestCase {
 		self::assertStringContainsString('hat dich zu einer Reservierung eingeladen.', $this->mailer->sent[1]->text());
 	}
 
+	public function testReleasedReservationsAreAnnouncedWithACancellation(): void {
+		$this->notifications->released($this->book(['participants' => [self::$bob->getUID()]]));
+
+		self::assertSame([
+			self::$testUsers->email('alice') . ': Reservation released: Board meeting',
+			self::$testUsers->email('bob') . ': Reservation released: Board meeting',
+		], $this->mailer->summary());
+		self::assertStringContainsString('Nobody checked in', $this->mailer->sent[0]->text());
+		self::assertStringContainsString('METHOD:CANCEL', $this->mailer->sent[0]->attachments[0]->body);
+	}
+
 	public function testUsersCanOptOutPerMailType(): void {
 		Server::get(NotificationPreferences::class)->setEnabled(self::$bob, MailType::Invitation, false);
 		self::assertFalse(Server::get(NotificationPreferences::class)->all(self::$bob)['invitation']);

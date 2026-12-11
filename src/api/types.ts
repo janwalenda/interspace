@@ -84,6 +84,9 @@ export interface Resource {
 	maxParticipants: number | null
 	allowMultiDay: boolean
 	requiresApproval: boolean
+	requiresCheckIn: boolean
+	/** minutes after the start to release reservations nobody checked in to */
+	autoReleaseAfter: number | null
 	color: string | null
 	sortOrder: number | null
 	access: AccessLevel | null
@@ -136,6 +139,8 @@ export interface Reservation {
 	accessories: BookedAccessory[]
 	attributes: AttributeValues
 	reminders: Reminders
+	/** check-in status; null if the booked resources do not require check-in */
+	checkIn: CheckIn | null
 	canEdit: boolean
 	/** Display names of the owner, participants and invitees, keyed by user ID. */
 	displayNames: Record<string, string>
@@ -165,6 +170,15 @@ export interface ReservationInput {
 	accessories: BookedAccessory[]
 	attributes: AttributeValues
 	reminders: Reminders
+}
+
+export interface CheckIn {
+	checkedInAt: string | null
+	checkedOutAt: string | null
+	/** when the occurrence is released unless somebody checks in */
+	releaseAt: string | null
+	canCheckIn: boolean
+	canCheckOut: boolean
 }
 
 /** Minutes before the start and the end to remind everybody involved; null for no reminder. */
