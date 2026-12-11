@@ -22,6 +22,7 @@ final readonly class ResourceInput {
 	public const MAX_BUFFER = 1_440;
 	public const MAX_PARTICIPANTS = 10_000;
 	public const MAX_SORT_ORDER = 10_000;
+	public const CODE_NEEDS_CHECK_IN = 'needs_check_in';
 	public const CODE_MIN_GREATER_THAN_MAX = 'min_greater_than_max';
 	public const CODE_INVALID_COLOR = 'invalid_color';
 	private const COLOR_PATTERN = '/^#[0-9a-fA-F]{6}$/';
@@ -46,6 +47,8 @@ final readonly class ResourceInput {
 		public bool $requiresApproval,
 		public ?string $color,
 		public ?int $sortOrder,
+		public bool $requiresCheckIn = false,
+		public ?int $autoReleaseAfter = null,
 	) {
 	}
 
@@ -71,6 +74,11 @@ final readonly class ResourceInput {
 		$maxParticipants = $input->optionalInt('maxParticipants', 0, self::MAX_PARTICIPANTS);
 		$allowMultiDay = $input->bool('allowMultiDay', false);
 		$requiresApproval = $input->bool('requiresApproval', false);
+		$requiresCheckIn = $input->bool('requiresCheckIn', false);
+		$autoReleaseAfter = $input->optionalInt('autoReleaseAfter', 1, self::MAX_DURATION);
+		if ($autoReleaseAfter !== null && !$requiresCheckIn) {
+			$input->error('autoReleaseAfter', self::CODE_NEEDS_CHECK_IN, 'Reservations can only be released automatically if the resource requires check-in');
+		}
 		$color = $input->optionalString('color');
 		$sortOrder = $input->optionalInt('sortOrder', -self::MAX_SORT_ORDER, self::MAX_SORT_ORDER);
 
@@ -89,6 +97,7 @@ final readonly class ResourceInput {
 			$scheduleId, $typeId, $groupId, $name, $description, $location, $status, $statusReason,
 			$minDuration, $maxDuration, $minNotice, $maxNotice, $bufferTime, $maxParticipants,
 			$allowMultiDay, $requiresApproval, $color === null ? null : strtolower($color), $sortOrder,
+			$requiresCheckIn, $autoReleaseAfter,
 		);
 	}
 }

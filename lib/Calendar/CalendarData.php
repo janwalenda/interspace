@@ -120,7 +120,7 @@ final class CalendarData {
 			$snapshot->reservations,
 			static fn (Reservation $r): bool => $r->getEndsAt() > $from && $r->getStartsAt() < $to,
 		));
-		return new SeriesSnapshot($snapshot->series, $reservations, $snapshot->resourceIds, $snapshot->participants);
+		return new SeriesSnapshot($snapshot->series, $reservations, $snapshot->resourceIds, $snapshot->participants, $snapshot->accessories, $snapshot->attributes);
 	}
 
 	/**

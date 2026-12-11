@@ -4,13 +4,14 @@
 -->
 <script setup lang="ts">
 import type { NcSelectUsersModel } from '@nextcloud/vue/components/NcSelectUsers'
-import type { ChangeScope, Reservation, Resource, RuleViolation, Schedule } from '../api/types.ts'
-import type { RepeatType, ReservationForm } from '../reservation/form.ts'
+import type { Accessory, Attribute, ChangeScope, Reservation, ReservationInput, Resource, RuleViolation, Schedule } from '../api/types.ts'
+import type { ReservationForm } from '../reservation/form.ts'
+import type { ReminderOption } from '../reservation/reminders.ts'
 
-import { getDayNamesShort, getFirstDay, t } from '@nextcloud/l10n'
-import { computed, ref } from 'vue'
+import { showSuccess } from '@nextcloud/dialogs'
+import { t } from '@nextcloud/l10n'
+import { computed, ref, watch } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcChip from '@nextcloud/vue/components/NcChip'
 import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNative'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
@@ -19,10 +20,16 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSelectUsers from '@nextcloud/vue/components/NcSelectUsers'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import AttributeFields from './AttributeFields.vue'
+import RepeatFields from './RepeatFields.vue'
 import ScopePicker from './ScopePicker.vue'
 import { api, ApiError } from '../api/client.ts'
 import { failureText, violationText } from '../api/messages.ts'
+import { attributeErrors, attributesFor } from '../attributes.ts'
+import { offeredAccessories, quantityLimits, withRequiredQuantities } from '../reservation/accessories.ts'
 import { fieldErrors, formOf, isEmail, newForm, toInput } from '../reservation/form.ts'
+import { BEFORE_END, BEFORE_START, reminderOptions } from '../reservation/reminders.ts'
+import { conflictingResourceIds, joinWaitlist } from '../reservation/waitlist.ts'
 import { dateToWall, wallToDate } from '../utils/dates.ts'
 
 type UserOption = NcSelectUsersModel & { id: string }
@@ -36,6 +43,10 @@ const props = defineProps<{
 	schedule: Schedule
 	/** resources of the schedule */
 	resources: Resource[]
+	/** all accessories */
+	accessories?: Accessory[]
+	/** all custom attributes */
+	attributes?: Attribute[]
 	/** the free slot to book, for a new reservation */
 	slot?: { resourceId: number, start: string, end: string }
 	/** the reservation to change */
@@ -53,8 +64,11 @@ const form = ref<ReservationForm>(props.reservation
 const scope = ref<ChangeScope>('this')
 const saving = ref(false)
 const errors = ref<Record<string, string>>({})
+const fieldErrorsByAttribute = ref<Record<number, string>>({})
 const violations = ref<RuleViolation[]>([])
 const failure = ref<string | null>(null)
+/** the booked time a new single reservation failed on, to wait for instead */
+const waitFor = ref<{ resourceIds: number[], start: string, end: string } | null>(null)
 const guestEmail = ref('')
 const guestError = ref('')
 const userOptions = ref<UserOption[]>([])
@@ -73,6 +87,59 @@ const selectedResources = computed<ResourceOption[]>({
 		form.value.resourceIds = options.map((option) => option.id)
 	},
 })
+const allAccessories = computed(() => props.accessories ?? [])
+const accessoryFields = computed(() => offeredAccessories(allAccessories.value, form.value.resourceIds)
+	.map((accessory) => ({ accessory, limits: quantityLimits(accessory, form.value.resourceIds) })))
+
+// Resources may require a minimum number of an accessory; preselect it.
+watch(() => form.value.resourceIds, (resourceIds) => {
+	form.value.accessories = withRequiredQuantities(form.value.accessories, allAccessories.value, resourceIds)
+}, { immediate: !props.reservation })
+
+/**
+ * @param id ID of the accessory
+ * @param value the entered quantity
+ */
+function setQuantity(id: number, value: string | number): void {
+	const quantity = Number(value)
+	form.value.accessories = { ...form.value.accessories, [id]: Number.isInteger(quantity) && quantity > 0 ? quantity : 0 }
+}
+
+/**
+ * The limits of an accessory as a hint below its field.
+ *
+ * @param accessory the accessory
+ * @param limits what the selected resources allow
+ * @param limits.min required quantity
+ * @param limits.max largest quantity, or null
+ */
+function accessoryHint(accessory: Accessory, limits: { min: number, max: number | null }): string {
+	const hints = [
+		accessory.quantity === null ? null : t('interspace', '{count} in stock', { count: accessory.quantity }),
+		limits.min > 0 ? t('interspace', 'at least {count}', { count: limits.min }) : null,
+		limits.max !== null && limits.max !== accessory.quantity ? t('interspace', 'at most {count}', { count: limits.max }) : null,
+	]
+	return hints.filter((hint) => hint !== null).join(', ')
+}
+
+// Administrators of a booked resource also see and change admin-only attributes.
+const shownAttributes = computed(() => attributesFor(props.attributes ?? [], 'reservation', props.resources.some((resource) => resource.isAdmin && form.value.resourceIds.includes(resource.id))))
+
+const reminderStartOptions = computed(() => reminderOptions(BEFORE_START, form.value.reminders.beforeStart))
+const reminderEndOptions = computed(() => reminderOptions(BEFORE_END, form.value.reminders.beforeEnd))
+const reminderStart = computed<ReminderOption | undefined>({
+	get: () => reminderStartOptions.value.find((option) => option.id === form.value.reminders.beforeStart),
+	set: (option) => {
+		form.value.reminders.beforeStart = option?.id ?? null
+	},
+})
+const reminderEnd = computed<ReminderOption | undefined>({
+	get: () => reminderEndOptions.value.find((option) => option.id === form.value.reminders.beforeEnd),
+	set: (option) => {
+		form.value.reminders.beforeEnd = option?.id ?? null
+	},
+})
+
 const needsApproval = computed(() => props.resources.some((resource) => form.value.resourceIds.includes(resource.id) && resource.requiresApproval && !resource.isAdmin))
 
 const knownNames = ref<Record<string, string>>({ ...(props.reservation?.displayNames ?? {}) })
@@ -84,30 +151,6 @@ const selectedParticipants = computed<UserOption[]>({
 		}
 		form.value.participants = options.map((option) => option.id)
 	},
-})
-
-const repeatOptions = computed<{ id: RepeatType, label: string }[]>(() => [
-	{ id: 'none', label: t('interspace', 'Does not repeat') },
-	{ id: 'daily', label: t('interspace', 'Daily') },
-	{ id: 'weekly', label: t('interspace', 'Weekly') },
-	{ id: 'monthly_by_day', label: t('interspace', 'Monthly on the same day') },
-	{ id: 'monthly_by_weekday', label: t('interspace', 'Monthly on the same weekday') },
-	{ id: 'yearly', label: t('interspace', 'Yearly') },
-])
-const selectedRepeat = computed({
-	get: () => repeatOptions.value.find((option) => option.id === form.value.repeat.type) ?? repeatOptions.value[0],
-	set: (option) => {
-		form.value.repeat.type = option?.id ?? 'none'
-	},
-})
-const weekdays = computed(() => {
-	const names = getDayNamesShort()
-	// ISO weekdays starting with the user's first day of the week (getFirstDay: 0 = Sunday).
-	const first = getFirstDay() === 0 ? 7 : getFirstDay()
-	return Array.from({ length: 7 }, (_, index) => {
-		const iso = ((first - 1 + index) % 7) + 1
-		return { iso, label: names[iso % 7] ?? String(iso) }
-	})
 })
 
 /**
@@ -164,15 +207,6 @@ function setEnd(date: Date | null): void {
 }
 
 /**
- * @param date the last day of the repetition from the picker
- */
-function setUntil(date: Date | null): void {
-	if (date !== null) {
-		form.value.repeat.until = dateToWall(date).slice(0, 10)
-	}
-}
-
-/**
  * Add the entered email address as guest.
  */
 function addGuest(): void {
@@ -201,10 +235,13 @@ function removeGuest(email: string): void {
 async function save(): Promise<void> {
 	saving.value = true
 	errors.value = {}
+	fieldErrorsByAttribute.value = {}
 	violations.value = []
 	failure.value = null
+	waitFor.value = null
+	let input: ReservationInput | null = null
 	try {
-		const input = toInput(form.value, props.schedule.timezone)
+		input = toInput(form.value, props.schedule.timezone, allAccessories.value, shownAttributes.value)
 		const saved = props.reservation
 			? await api.updateReservation(props.reservation.id, isSeries.value ? scope.value : 'this', input)
 			: await api.createReservation(input)
@@ -212,11 +249,34 @@ async function save(): Promise<void> {
 	} catch (error) {
 		if (error instanceof ApiError && (error.body?.errors?.length ?? 0) > 0) {
 			errors.value = fieldErrors(error.body)
+			fieldErrorsByAttribute.value = attributeErrors(error.body)
 		} else if (error instanceof ApiError && (error.body?.violations?.length ?? 0) > 0) {
 			violations.value = error.body?.violations ?? []
+			const resourceIds = conflictingResourceIds(violations.value)
+			if (!props.reservation && input !== null && input.recurrence === null && resourceIds.length > 0) {
+				waitFor.value = { resourceIds, start: input.start, end: input.end }
+			}
 		} else {
 			failure.value = failureText(error, t('interspace', 'Could not save the reservation'))
 		}
+	} finally {
+		saving.value = false
+	}
+}
+/**
+ * Wait for the booked time instead of booking it, and close the dialog.
+ */
+async function wait(): Promise<void> {
+	if (!waitFor.value) {
+		return
+	}
+	saving.value = true
+	try {
+		await joinWaitlist(waitFor.value.resourceIds, waitFor.value.start, waitFor.value.end)
+		showSuccess(t('interspace', 'You will get a mail once this time is free'))
+		emit('close')
+	} catch (error) {
+		failure.value = failureText(error, t('interspace', 'Could not join the waitlist'))
 	} finally {
 		saving.value = false
 	}
@@ -238,6 +298,13 @@ async function save(): Promise<void> {
 						{{ violationText(violation, resources, schedule.timezone) }}
 					</li>
 				</ul>
+				<NcButton
+					v-if="waitFor"
+					variant="secondary"
+					:disabled="saving"
+					@click="wait">
+					{{ t('interspace', 'Notify me when it becomes free') }}
+				</NcButton>
 			</NcNoteCard>
 			<NcNoteCard v-if="failure" type="error" :text="failure" />
 
@@ -279,64 +346,35 @@ async function save(): Promise<void> {
 				{{ errors.start ?? errors.end }}
 			</p>
 
-			<fieldset class="reservation-dialog__group">
-				<legend>{{ t('interspace', 'Repeat') }}</legend>
+			<RepeatFields v-model="form.repeat" :error="errors.recurrence" />
+
+			<div class="reservation-dialog__row">
 				<NcSelect
-					v-model="selectedRepeat"
-					:options="repeatOptions"
-					:inputLabel="t('interspace', 'Repetition')"
+					v-model="reminderStart"
+					:options="reminderStartOptions"
+					:inputLabel="t('interspace', 'Reminder before the start')"
 					:clearable="false" />
-				<template v-if="form.repeat.type !== 'none'">
-					<NcTextField
-						v-model.number="form.repeat.interval"
-						type="number"
-						min="1"
-						:label="t('interspace', 'Every (interval)')" />
-					<div
-						v-if="form.repeat.type === 'weekly'"
-						class="reservation-dialog__weekdays"
-						role="group"
-						:aria-label="t('interspace', 'Weekdays')">
-						<NcCheckboxRadioSwitch
-							v-for="day in weekdays"
-							:key="day.iso"
-							v-model="form.repeat.weekdays"
-							:value="day.iso"
-							type="checkbox">
-							{{ day.label }}
-						</NcCheckboxRadioSwitch>
-					</div>
-					<div class="reservation-dialog__row">
-						<NcCheckboxRadioSwitch
-							v-model="form.repeat.end"
-							value="count"
-							type="radio"
-							name="repeat-end">
-							{{ t('interspace', 'After a number of times') }}
-						</NcCheckboxRadioSwitch>
-						<NcCheckboxRadioSwitch
-							v-model="form.repeat.end"
-							value="until"
-							type="radio"
-							name="repeat-end">
-							{{ t('interspace', 'Until a date') }}
-						</NcCheckboxRadioSwitch>
-					</div>
-					<NcTextField
-						v-if="form.repeat.end === 'count'"
-						v-model.number="form.repeat.count"
-						type="number"
-						min="1"
-						:label="t('interspace', 'Number of occurrences')" />
-					<NcDateTimePickerNative
-						v-else
-						:modelValue="wallToDate(`${form.repeat.until}T00:00`)"
-						type="date"
-						:label="t('interspace', 'Last day')"
-						@update:modelValue="setUntil" />
-				</template>
-				<p v-if="errors.recurrence" class="reservation-dialog__error">
-					{{ errors.recurrence }}
+				<NcSelect
+					v-model="reminderEnd"
+					:options="reminderEndOptions"
+					:inputLabel="t('interspace', 'Reminder before the end')"
+					:clearable="false" />
+			</div>
+
+			<fieldset v-if="accessoryFields.length > 0" class="reservation-dialog__accessories">
+				<legend>{{ t('interspace', 'Accessories') }}</legend>
+				<NcTextField
+					v-for="{ accessory, limits } in accessoryFields"
+					:key="accessory.id"
+					:modelValue="String(form.accessories[accessory.id] ?? 0)"
+					type="number"
+					min="0"
+					:max="limits.max ?? undefined"
+					:label="accessory.name"
+					:helperText="accessoryHint(accessory, limits)"
+					@update:modelValue="(value) => setQuantity(accessory.id, value)" />
+				<p v-if="errors.accessories" class="reservation-dialog__error">
+					{{ errors.accessories }}
 				</p>
 			</fieldset>
 
@@ -344,6 +382,8 @@ async function save(): Promise<void> {
 				v-model="form.description"
 				:label="t('interspace', 'Description')"
 				resize="vertical" />
+
+			<AttributeFields v-model="form.attributes" :attributes="shownAttributes" :errors="fieldErrorsByAttribute" />
 
 			<NcSelectUsers
 				v-model="selectedParticipants"
@@ -411,21 +451,6 @@ async function save(): Promise<void> {
 	flex: 1 1 calc(var(--default-grid-baseline) * 50);
 }
 
-.reservation-dialog__group {
-	display: flex;
-	flex-direction: column;
-	gap: calc(var(--default-grid-baseline) * 2);
-	margin: 0;
-	padding: 0;
-	border: none;
-}
-
-.reservation-dialog__group legend {
-	margin-block-end: var(--default-grid-baseline);
-	font-weight: bold;
-}
-
-.reservation-dialog__weekdays,
 .reservation-dialog__chips {
 	display: flex;
 	flex-wrap: wrap;
@@ -436,6 +461,24 @@ async function save(): Promise<void> {
 	display: flex;
 	flex-direction: column;
 	gap: calc(var(--default-grid-baseline) * 2);
+}
+
+.reservation-dialog__accessories {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(calc(var(--default-grid-baseline) * 45), 1fr));
+	gap: calc(var(--default-grid-baseline) * 3);
+	margin: 0;
+	padding: 0;
+	border: none;
+}
+
+.reservation-dialog__accessories legend {
+	margin-block-end: var(--default-grid-baseline);
+	font-weight: bold;
+}
+
+.reservation-dialog__accessories .reservation-dialog__error {
+	grid-column: 1 / -1;
 }
 
 .reservation-dialog__violations {

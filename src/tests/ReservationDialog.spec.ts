@@ -4,7 +4,7 @@
  */
 
 import type { VueWrapper } from '@vue/test-utils'
-import type { Reservation, Resource } from '../api/types.ts'
+import type { Accessory, Attribute, Reservation, Resource } from '../api/types.ts'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,10 +13,12 @@ import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNa
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSelectUsers from '@nextcloud/vue/components/NcSelectUsers'
 import ReservationDialog from '../components/ReservationDialog.vue'
-import { reservation, resource, schedule } from './fixtures/data.ts'
+import { accessory, attribute, reservation, resource, schedule } from './fixtures/data.ts'
 
-const api = vi.hoisted(() => ({ createReservation: vi.fn(), updateReservation: vi.fn(), searchUsers: vi.fn() }))
+const api = vi.hoisted(() => ({ createReservation: vi.fn(), updateReservation: vi.fn(), searchUsers: vi.fn(), joinWaitlist: vi.fn() }))
+const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn() }))
 vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
+vi.mock('@nextcloud/dialogs', () => dialogs)
 
 const SLOT = { resourceId: 10, start: '2027-01-11T09:00:00+00:00', end: '2027-01-11T10:00:00+00:00' }
 
@@ -29,8 +31,10 @@ let wrapper: VueWrapper | null = null
  * @param props.resources resources of the schedule
  * @param props.slot free slot to book
  * @param props.reservation reservation to change
+ * @param props.accessories all accessories
+ * @param props.attributes all custom attributes
  */
-async function open(props: { resources?: Resource[], slot?: typeof SLOT, reservation?: Reservation }): Promise<VueWrapper> {
+async function open(props: { resources?: Resource[], slot?: typeof SLOT, reservation?: Reservation, accessories?: Accessory[], attributes?: Attribute[] }): Promise<VueWrapper> {
 	wrapper = mount(ReservationDialog, { attachTo: document.body, props: { schedule, resources: [resource()], ...props } })
 	await flushPromises()
 	return wrapper
@@ -72,6 +76,8 @@ describe('ReservationDialog', () => {
 		api.createReservation.mockReset()
 		api.updateReservation.mockReset()
 		api.searchUsers.mockReset()
+		api.joinWaitlist.mockReset()
+		dialogs.showSuccess.mockReset()
 	})
 
 	afterEach(() => {
@@ -107,8 +113,72 @@ describe('ReservationDialog', () => {
 			participants: [],
 			invitees: [],
 			guests: [{ email: 'guest@example.com', name: null }],
+			accessories: [],
+			attributes: {},
+			reminders: { beforeStart: null, beforeEnd: null },
 		})
 		expect(dialog.emitted('saved')).toEqual([[created]])
+	})
+
+	it('books accessories that go with the resources', async () => {
+		api.createReservation.mockResolvedValue(reservation())
+		const accessories = [
+			accessory({ quantity: 3 }),
+			accessory({ id: 8, name: 'Cable', resources: [{ resourceId: 99, minQuantity: null, maxQuantity: null }] }),
+			accessory({ id: 9, name: 'Adapter', resources: [{ resourceId: 10, minQuantity: 1, maxQuantity: 2 }] }),
+		]
+		await open({ slot: SLOT, accessories })
+
+		expect(document.body.textContent).toContain('Accessories')
+		expect(document.body.textContent).toContain('3 in stock')
+		expect(document.body.textContent).toContain('at least 1, at most 2')
+		expect(document.body.textContent).not.toContain('Cable')
+		// The resource requires an adapter, so one is preselected.
+		expect(input('Adapter').value).toBe('1')
+		const projector = input('Projector')
+		expect(projector.value).toBe('0')
+		projector.value = '2'
+		projector.dispatchEvent(new Event('input'))
+		await flushPromises()
+		await submit()
+
+		expect(api.createReservation).toHaveBeenCalledWith(expect.objectContaining({ accessories: [{ id: 7, quantity: 2 }, { id: 9, quantity: 1 }] }))
+	})
+
+	it('shows the accessories of a reservation and hides the section without any', async () => {
+		await open({ reservation: reservation({ accessories: [{ id: 7, quantity: 2 }] }), accessories: [accessory()] })
+		expect(input('Projector').value).toBe('2')
+
+		wrapper?.unmount()
+		await open({ slot: SLOT })
+		expect(document.body.textContent).not.toContain('Accessories')
+	})
+
+	it('fills in custom attributes and shows their errors', async () => {
+		const { ApiError } = await import('../api/client.ts')
+		api.createReservation.mockRejectedValue(new ApiError('Invalid input', 400, {
+			message: 'Invalid input',
+			errors: [{ field: 'attributes.3', code: 'pattern_mismatch', message: 'x' }],
+		}))
+		const attributes = [attribute({ required: true }), attribute({ id: 4, label: 'Internal note', adminOnly: true }), attribute({ id: 5, entity: 'resource', label: 'Seats' })]
+		await open({ slot: SLOT, attributes })
+
+		expect(document.body.textContent).not.toContain('Internal note')
+		expect(document.body.textContent).not.toContain('Seats')
+		const costCenter = input('Cost center (required)')
+		costCenter.value = 'ab'
+		costCenter.dispatchEvent(new Event('input'))
+		await flushPromises()
+		await submit()
+
+		expect(api.createReservation).toHaveBeenCalledWith(expect.objectContaining({ attributes: { 3: 'ab' } }))
+		expect(document.body.textContent).toContain('This value does not have the expected format')
+	})
+
+	it('shows admin-only attributes to administrators of the resource', async () => {
+		await open({ reservation: reservation({ attributes: { 4: 'Invoice sent' } }), resources: [resource({ isAdmin: true })], attributes: [attribute({ id: 4, label: 'Internal note', adminOnly: true })] })
+
+		expect(input('Internal note').value).toBe('Invoice sent')
 	})
 
 	it('rejects implausible guest addresses before sending', async () => {
@@ -146,6 +216,44 @@ describe('ReservationDialog', () => {
 
 		expect(document.body.textContent).toContain('This booking is not possible')
 		expect(document.body.textContent).toContain('Room A is already booked at this time')
+	})
+
+	it('offers the waitlist when only booked times stand in the way', async () => {
+		const { ApiError } = await import('../api/client.ts')
+		api.createReservation.mockRejectedValue(new ApiError('Not allowed', 409, {
+			message: 'Not allowed',
+			violations: [{ code: 'conflict', message: 'Room A is already booked at this time', resourceId: 10, start: null, parameters: {} }],
+		}))
+		api.joinWaitlist.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ id: 1 })
+		const dialog = await open({ slot: SLOT })
+		await submit()
+
+		waitButton()?.click()
+		await flushPromises()
+		expect(document.body.textContent).toContain('Could not join the waitlist')
+		expect(dialog.emitted('close')).toBeUndefined()
+
+		waitButton()?.click()
+		await flushPromises()
+		expect(api.joinWaitlist).toHaveBeenLastCalledWith(10, expect.stringContaining('2027-01-11T10:00:00'), expect.stringContaining('2027-01-11T11:00:00'))
+		expect(dialogs.showSuccess).toHaveBeenCalledWith('You will get a mail once this time is free')
+		expect(dialog.emitted('close')).toHaveLength(1)
+	})
+
+	it('offers no waitlist when other rules are broken', async () => {
+		const { ApiError } = await import('../api/client.ts')
+		api.createReservation.mockRejectedValue(new ApiError('Not allowed', 409, {
+			message: 'Not allowed',
+			violations: [
+				{ code: 'conflict', message: 'Room A is already booked at this time', resourceId: 10, start: null, parameters: {} },
+				{ code: 'in_past', message: 'The reservation starts in the past', resourceId: null, start: null, parameters: {} },
+			],
+		}))
+		await open({ slot: SLOT })
+		await submit()
+
+		expect(document.body.textContent).toContain('This booking is not possible')
+		expect(waitButton()).toBeUndefined()
 	})
 
 	it('reports other failures', async () => {
@@ -271,4 +379,26 @@ describe('ReservationDialog', () => {
 
 		expect(people.props('options')).toEqual([])
 	})
+
+	it('sets reminders and keeps stored lead times that are not offered', async () => {
+		api.updateReservation.mockResolvedValue(reservation())
+		const dialog = await open({ reservation: reservation({ reminders: { beforeStart: 45, beforeEnd: null } }) })
+
+		const start = dialog.findAllComponents(NcSelect).find((candidate) => (candidate.props() as { inputLabel?: string }).inputLabel === 'Reminder before the start')
+		expect((start?.props() as { options?: { id: number | null }[] }).options?.map((option) => option.id)).toEqual([null, 5, 15, 30, 45, 60, 120, 1440])
+		const end = dialog.findAllComponents(NcSelect).find((candidate) => (candidate.props() as { inputLabel?: string }).inputLabel === 'Reminder before the end')
+		end?.vm.$emit('update:modelValue', { id: 10, label: '10 minutes before' })
+		start?.vm.$emit('update:modelValue', undefined)
+		await flushPromises()
+		await submit()
+
+		expect(api.updateReservation).toHaveBeenCalledWith(100, 'this', expect.objectContaining({ reminders: { beforeStart: null, beforeEnd: 10 } }))
+	})
 })
+
+/**
+ * The button to join the waitlist, if the dialog shows it.
+ */
+function waitButton(): HTMLButtonElement | undefined {
+	return [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Notify me when it becomes free')
+}

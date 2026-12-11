@@ -48,6 +48,10 @@ use OCP\DB\Types;
  * @method void setAllowMultiDay(bool $allowMultiDay)
  * @method bool getRequiresApproval()
  * @method void setRequiresApproval(bool $requiresApproval)
+ * @method bool getRequiresCheckIn()
+ * @method void setRequiresCheckIn(bool $requiresCheckIn)
+ * @method ?int getAutoReleaseAfter()
+ * @method void setAutoReleaseAfter(?int $autoReleaseAfter)
  * @method ?string getColor()
  * @method void setColor(?string $color)
  * @method ?int getSortOrder()
@@ -74,6 +78,9 @@ final class BookableResource extends Entity {
 	protected ?int $maxParticipants = null;
 	protected bool $allowMultiDay = false;
 	protected bool $requiresApproval = false;
+	protected bool $requiresCheckIn = false;
+	/** minutes after the start to release a reservation nobody checked in to; null to keep it */
+	protected ?int $autoReleaseAfter = null;
 	protected ?string $color = null;
 	protected ?int $sortOrder = null;
 	protected int $createdAt = 0;
@@ -96,6 +103,8 @@ final class BookableResource extends Entity {
 		$this->addType('maxParticipants', Types::INTEGER);
 		$this->addType('allowMultiDay', Types::BOOLEAN);
 		$this->addType('requiresApproval', Types::BOOLEAN);
+		$this->addType('requiresCheckIn', Types::BOOLEAN);
+		$this->addType('autoReleaseAfter', Types::INTEGER);
 		$this->addType('color', Types::STRING);
 		$this->addType('sortOrder', Types::INTEGER);
 		$this->addType('createdAt', Types::INTEGER);
@@ -107,6 +116,7 @@ final class BookableResource extends Entity {
 		$this->markFieldUpdated('status');
 		$this->markFieldUpdated('allowMultiDay');
 		$this->markFieldUpdated('requiresApproval');
+		$this->markFieldUpdated('requiresCheckIn');
 		$this->markFieldUpdated('createdAt');
 		$this->markFieldUpdated('updatedAt');
 	}

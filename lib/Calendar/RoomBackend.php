@@ -68,13 +68,33 @@ final class RoomBackend implements IBackend {
 		return self::BACKEND_ID;
 	}
 
+	/**
+	 * The email address of a resource's room, e.g. interspace-room-12@example.com.
+	 */
+	public function emailOf(int $resourceId): string {
+		return self::EMAIL_LOCAL_PART . $resourceId . '@' . $this->mailDomain();
+	}
+
+	/**
+	 * The resource a calendar address (email or mailto: URI) belongs to, if it is an Interspace room.
+	 */
+	public function resourceIdOf(string $address): ?int {
+		$email = strtolower(str_starts_with(strtolower($address), 'mailto:') ? substr($address, strlen('mailto:')) : $address);
+		$pattern = '/^' . preg_quote(self::EMAIL_LOCAL_PART, '/') . '([1-9]\d{0,17})@' . preg_quote(strtolower($this->mailDomain()), '/') . '$/';
+		return preg_match($pattern, $email, $match) === 1 ? (int)$match[1] : null;
+	}
+
+	private function mailDomain(): string {
+		return $this->config->getSystemValueString('mail_domain', self::DEFAULT_MAIL_DOMAIN);
+	}
+
 	private function room(BookableResource $resource): Room {
 		$maxParticipants = $resource->getMaxParticipants();
 		return new Room(
 			backend: $this,
 			resourceId: $resource->getId(),
 			displayName: $resource->getName(),
-			email: self::EMAIL_LOCAL_PART . $resource->getId() . '@' . $this->config->getSystemValueString('mail_domain', self::DEFAULT_MAIL_DOMAIN),
+			email: $this->emailOf($resource->getId()),
 			groupRestrictions: $this->groupRestrictions($resource),
 			capacity: $maxParticipants === null ? null : $maxParticipants + 1,
 			location: $resource->getLocation(),

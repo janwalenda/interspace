@@ -9,7 +9,9 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\Db;
 
+use OCA\Interspace\Domain\CheckIn\ReleaseCandidate;
 use OCA\Interspace\Domain\Enum\ReservationStatus;
+use OCA\Interspace\Domain\Reminder\ReminderCandidate;
 use OCP\DB\Exception;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -66,7 +68,128 @@ final class ReservationMapper extends BaseMapper {
 			$qb->andWhere($qb->expr()->neq('r.series_id', $qb->createNamedParameter($excludeSeriesId, IQueryBuilder::PARAM_INT)));
 		}
 		$qb->orderBy('r.starts_at')->addOrderBy('sr.resource_id')->addOrderBy('r.id');
+		return $this->bookingsOf($qb);
+	}
 
+	/**
+	 * Occupancy by series of one owner that overlaps [start, end), e.g. for quotas.
+	 *
+	 * @param list<ReservationStatus> $statuses only series in one of these statuses are returned
+	 * @return list<ResourceBooking> ordered by start time, then resource
+	 * @throws Exception
+	 */
+	public function findBookingsOfOwner(string $ownerUid, int $start, int $end, array $statuses): array {
+		if ($statuses === [] || $start >= $end) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('r.id', 'r.series_id', 'r.starts_at', 'r.ends_at', 'sr.resource_id', 's.status')
+			->from(Table::RESERVATIONS, 'r')
+			->innerJoin('r', Table::SERIES_RESOURCES, 'sr', $qb->expr()->eq('sr.series_id', 'r.series_id'))
+			->innerJoin('r', Table::SERIES, 's', $qb->expr()->eq('s.id', 'r.series_id'))
+			->where($qb->expr()->eq('s.owner_uid', $qb->createNamedParameter($ownerUid)))
+			->andWhere($qb->expr()->lt('r.starts_at', $qb->createNamedParameter($end, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->gt('r.ends_at', $qb->createNamedParameter($start, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->in('s.status', $qb->createNamedParameter(
+				array_map(static fn (ReservationStatus $status): int => $status->value, $statuses),
+				IQueryBuilder::PARAM_INT_ARRAY,
+			)))
+			->orderBy('r.starts_at')->addOrderBy('sr.resource_id')->addOrderBy('r.id');
+		return $this->bookingsOf($qb);
+	}
+
+	/**
+	 * Approved occurrences whose series asks for a reminder that may be due within the horizons.
+	 *
+	 * @param int $now occurrences that started (or ended) before now are left out
+	 * @param int $startHorizon latest start whose reminder may be due
+	 * @param int $endHorizon latest end whose reminder may be due
+	 * @return list<ReminderCandidate>
+	 * @throws Exception
+	 */
+	public function findReminderCandidates(int $now, int $startHorizon, int $endHorizon): array {
+		$qb = $this->db->getQueryBuilder();
+		$now = $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT);
+		$qb->select('r.id', 'r.series_id', 'r.starts_at', 'r.ends_at', 's.reminder_start', 's.reminder_end')
+			->from(Table::RESERVATIONS, 'r')
+			->innerJoin('r', Table::SERIES, 's', $qb->expr()->eq('s.id', 'r.series_id'))
+			->where($qb->expr()->eq('s.status', $qb->createNamedParameter(ReservationStatus::Approved->value, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->orX(
+				$qb->expr()->andX(
+					$qb->expr()->isNotNull('s.reminder_start'),
+					$qb->expr()->gt('r.starts_at', $now),
+					$qb->expr()->lte('r.starts_at', $qb->createNamedParameter($startHorizon, IQueryBuilder::PARAM_INT)),
+				),
+				$qb->expr()->andX(
+					$qb->expr()->isNotNull('s.reminder_end'),
+					$qb->expr()->gt('r.ends_at', $now),
+					$qb->expr()->lte('r.ends_at', $qb->createNamedParameter($endHorizon, IQueryBuilder::PARAM_INT)),
+				),
+			))
+			->orderBy('r.starts_at')
+			->addOrderBy('r.id');
+		$result = $qb->executeQuery();
+		$candidates = [];
+		try {
+			while (($row = $result->fetch()) !== false) {
+				$candidates[] = new ReminderCandidate(
+					reservationId: self::intColumn($row, 'id'),
+					seriesId: self::intColumn($row, 'series_id'),
+					start: self::intColumn($row, 'starts_at'),
+					end: self::intColumn($row, 'ends_at'),
+					beforeStart: ($row['reminder_start'] ?? null) === null ? null : self::intColumn($row, 'reminder_start'),
+					beforeEnd: ($row['reminder_end'] ?? null) === null ? null : self::intColumn($row, 'reminder_end'),
+				);
+			}
+		} finally {
+			$result->closeCursor();
+		}
+		return $candidates;
+	}
+
+	/**
+	 * Running approved occurrences nobody checked in to, on resources that release such reservations.
+	 *
+	 * @return list<ReleaseCandidate>
+	 * @throws Exception
+	 */
+	public function findReleaseCandidates(int $now): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('r.id', 'r.starts_at', 'r.ends_at', 'res.auto_release_after')
+			->from(Table::RESERVATIONS, 'r')
+			->innerJoin('r', Table::SERIES, 's', $qb->expr()->eq('s.id', 'r.series_id'))
+			->innerJoin('r', Table::SERIES_RESOURCES, 'sr', $qb->expr()->eq('sr.series_id', 'r.series_id'))
+			->innerJoin('sr', Table::RESOURCES, 'res', $qb->expr()->eq('res.id', 'sr.resource_id'))
+			->where($qb->expr()->eq('s.status', $qb->createNamedParameter(ReservationStatus::Approved->value, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('r.checked_in_at'))
+			->andWhere($qb->expr()->lte('r.starts_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->gt('r.ends_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('res.requires_check_in', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
+			->andWhere($qb->expr()->isNotNull('res.auto_release_after'))
+			->orderBy('r.id');
+		$result = $qb->executeQuery();
+		/** @var array<int, ReleaseCandidate> $candidates */
+		$candidates = [];
+		try {
+			while (($row = $result->fetch()) !== false) {
+				$id = self::intColumn($row, 'id');
+				$minutes = self::intColumn($row, 'auto_release_after');
+				$known = $candidates[$id] ?? null;
+				if ($known === null || $minutes < $known->autoReleaseAfter) {
+					$candidates[$id] = new ReleaseCandidate($id, self::intColumn($row, 'starts_at'), self::intColumn($row, 'ends_at'), $minutes);
+				}
+			}
+		} finally {
+			$result->closeCursor();
+		}
+		return array_values($candidates);
+	}
+
+	/**
+	 * @return list<ResourceBooking>
+	 * @throws Exception
+	 */
+	private function bookingsOf(IQueryBuilder $qb): array {
 		$result = $qb->executeQuery();
 		$bookings = [];
 		try {
@@ -91,17 +214,5 @@ final class ReservationMapper extends BaseMapper {
 	 */
 	public function deleteBySeries(int $seriesId): int {
 		return $this->deleteWhereInt('series_id', $seriesId);
-	}
-
-	/**
-	 * @param array<array-key, mixed> $row
-	 */
-	private static function intColumn(array $row, string $column): int {
-		// Drivers return integers as int or numeric string depending on platform and settings.
-		$value = filter_var($row[$column] ?? null, FILTER_VALIDATE_INT);
-		if ($value === false) {
-			throw new \UnexpectedValueException("Column {$column} is not an integer");
-		}
-		return $value;
 	}
 }

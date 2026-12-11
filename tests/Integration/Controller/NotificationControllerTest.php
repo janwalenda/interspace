@@ -44,7 +44,7 @@ final class NotificationControllerTest extends DatabaseTestCase {
 		TestUsers::signIn(self::$alice);
 
 		$defaults = $controller->show()->getData();
-		self::assertSame(['created', 'invitation', 'approval_request', 'updated', 'deleted', 'approved', 'rejected'], array_keys($defaults));
+		self::assertSame(['created', 'invitation', 'approval_request', 'updated', 'deleted', 'approved', 'rejected', 'reminder_start', 'reminder_end', 'released', 'waitlist_available'], array_keys($defaults));
 		self::assertNotContains(false, $defaults);
 
 		$updated = $controller->update(['invitation' => false, 'updated' => false]);

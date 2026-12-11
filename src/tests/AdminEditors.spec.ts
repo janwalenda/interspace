@@ -17,6 +17,7 @@ import NcTextField from '@nextcloud/vue/components/NcTextField'
 import CatalogList from '../components/admin/CatalogList.vue'
 import GroupPicker from '../components/admin/GroupPicker.vue'
 import PermissionEditor from '../components/admin/PermissionEditor.vue'
+import QuotaEditor from '../components/admin/QuotaEditor.vue'
 import ResourceEditor from '../components/admin/ResourceEditor.vue'
 import ScheduleEditor from '../components/admin/ScheduleEditor.vue'
 import { generateSlots, newResource } from '../admin/forms.ts'
@@ -40,6 +41,8 @@ const api = vi.hoisted(() => ({
 	createResourceGroup: vi.fn(),
 	updateResourceGroup: vi.fn(),
 	deleteResourceGroup: vi.fn(),
+	createQuota: vi.fn(),
+	updateQuota: vi.fn(),
 }))
 const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn(), showConfirmation: vi.fn() }))
 vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
@@ -196,7 +199,7 @@ describe('ResourceEditor', () => {
 	beforeEach(() => {
 		const admin = useAdminStore()
 		admin.schedules = [office, { ...office, id: 2, name: 'Annex' }]
-		admin.types = [{ id: 1, name: 'Room', description: null }]
+		admin.types = [{ id: 1, name: 'Room', description: null, attributes: {} }]
 		admin.groups = [{ id: 4, name: 'Ground floor', parentId: null }]
 	})
 
@@ -279,8 +282,8 @@ describe('ResourceEditor', () => {
 describe('CatalogList', () => {
 	it('adds, renames and deletes resource types', async () => {
 		const admin = useAdminStore()
-		api.createResourceType.mockResolvedValue({ id: 2, name: 'Vehicle', description: null })
-		api.updateResourceType.mockResolvedValue({ id: 2, name: 'Car', description: 'Pool cars' })
+		api.createResourceType.mockResolvedValue({ id: 2, name: 'Vehicle', description: null, attributes: {} })
+		api.updateResourceType.mockResolvedValue({ id: 2, name: 'Car', description: 'Pool cars', attributes: {} })
 		api.deleteResourceType.mockResolvedValue(undefined)
 		const list = await open(CatalogList, { kind: 'type' })
 		expect(list.text()).toContain('No resource types yet.')
@@ -289,14 +292,14 @@ describe('CatalogList', () => {
 		await flushPromises()
 		field(list, 'Name').vm.$emit('update:modelValue', ' Vehicle ')
 		await submit()
-		expect(api.createResourceType).toHaveBeenCalledWith('Vehicle', null)
+		expect(api.createResourceType).toHaveBeenCalledWith('Vehicle', null, {})
 
 		await list.get('button[aria-label="Edit Vehicle"]').trigger('click')
 		await flushPromises()
 		field(list, 'Name').vm.$emit('update:modelValue', 'Car')
 		field(list, 'Description').vm.$emit('update:modelValue', 'Pool cars')
 		await submit()
-		expect(api.updateResourceType).toHaveBeenCalledWith(2, 'Car', 'Pool cars')
+		expect(api.updateResourceType).toHaveBeenCalledWith(2, 'Car', 'Pool cars', {})
 		expect(list.text()).toContain('Pool cars')
 
 		dialogs.showConfirmation.mockResolvedValue(true)
@@ -351,5 +354,44 @@ describe('GroupPicker', () => {
 		search.vm.$emit('search', 'x')
 		await flushPromises()
 		expect((search.props() as { options?: unknown[] }).options).toEqual([])
+	})
+})
+
+describe('QuotaEditor', () => {
+	beforeEach(() => {
+		const admin = useAdminStore()
+		admin.schedules = [office]
+		admin.resources = [resource()]
+	})
+
+	it('creates a quota for one group and resource', async () => {
+		api.createQuota.mockImplementation((input) => Promise.resolve({ ...input, id: 7 }))
+		const editor = await open(QuotaEditor)
+
+		field(editor, 'At most').vm.$emit('update:modelValue', '2')
+		select(editor, 'Unit').vm.$emit('update:modelValue', { id: 'reservations', label: 'Reservations' })
+		select(editor, 'Period').vm.$emit('update:modelValue', { id: 'month', label: 'Per month' })
+		select(editor, 'Counts bookings of').vm.$emit('update:modelValue', { id: 'resource:10', label: 'Room A (Main building)' })
+		editor.findComponent(GroupPicker).vm.$emit('update:modelValue', ['staff', 'interns'])
+		await flushPromises()
+		await submit()
+
+		expect(api.createQuota).toHaveBeenCalledWith({ unit: 'reservations', amount: 2, period: 'month', groupId: 'interns', scheduleId: null, resourceId: 10 })
+		expect(useAdminStore().quotas).toHaveLength(1)
+		expect(editor.emitted('close')).toHaveLength(1)
+	})
+
+	it('changes quotas and shows errors', async () => {
+		const { ApiError } = await import('../api/client.ts')
+		api.updateQuota.mockRejectedValueOnce(new ApiError('Invalid', 400, { message: 'Invalid', errors: [{ field: 'groupId', code: 'unknown_reference', message: 'x' }] }))
+		api.updateQuota.mockRejectedValueOnce(new Error('offline'))
+		const editor = await open(QuotaEditor, { quota: { id: 7, unit: 'hours', amount: 8, period: 'week', groupId: 'gone', scheduleId: 1, resourceId: null } })
+
+		select(editor, 'Unit').vm.$emit('update:modelValue', undefined)
+		await submit()
+		expect(document.body.textContent).toContain('This entry does not exist anymore')
+		await submit()
+		expect(document.body.textContent).toContain('Could not save the quota')
+		expect(api.updateQuota).toHaveBeenCalledWith(7, { unit: 'hours', amount: 8, period: 'week', groupId: 'gone', scheduleId: 1, resourceId: null })
 	})
 })

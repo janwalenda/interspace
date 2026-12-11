@@ -15,11 +15,13 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import AttributeFields from '../AttributeFields.vue'
 import GroupPicker from './GroupPicker.vue'
 import PermissionEditor from './PermissionEditor.vue'
 import { cleanResource, newResource, resourceInputOf } from '../../admin/forms.ts'
 import { api, ApiError } from '../../api/client.ts'
 import { failureText } from '../../api/messages.ts'
+import { attributeErrors, attributeInput, attributesFor } from '../../attributes.ts'
 import { fieldErrors } from '../../reservation/form.ts'
 import { useAdminStore } from '../../stores/admin.ts'
 
@@ -46,6 +48,8 @@ const form = ref<ResourceInput>(props.resource ? resourceInputOf(props.resource)
 const permissions = ref<Permission[]>([])
 const adminGroups = ref<string[]>([])
 const errors = ref<Record<string, string>>({})
+const errorsByAttribute = ref<Record<number, string>>({})
+const resourceAttributes = computed(() => attributesFor(admin.attributes, 'resource', true))
 const failure = ref('')
 const saving = ref(false)
 
@@ -120,9 +124,10 @@ function setNumber(field: NumberField, value: string | number): void {
 async function save(): Promise<void> {
 	saving.value = true
 	errors.value = {}
+	errorsByAttribute.value = {}
 	failure.value = ''
 	try {
-		const saved = await admin.saveResource(props.resource?.id ?? null, cleanResource(form.value))
+		const saved = await admin.saveResource(props.resource?.id ?? null, { ...cleanResource(form.value), attributes: attributeInput(form.value.attributes, resourceAttributes.value) })
 		if (props.resource || permissions.value.length > 0) {
 			await admin.savePermissions(saved.id, permissions.value)
 		}
@@ -133,6 +138,7 @@ async function save(): Promise<void> {
 	} catch (error) {
 		if (error instanceof ApiError && (error.body?.errors?.length ?? 0) > 0) {
 			errors.value = fieldErrors(error.body)
+			errorsByAttribute.value = attributeErrors(error.body)
 		} else {
 			failure.value = failureText(error, t('interspace', 'Could not save the resource'))
 		}
@@ -233,6 +239,23 @@ async function save(): Promise<void> {
 				<NcCheckboxRadioSwitch v-model="form.allowMultiDay" type="switch">
 					{{ t('interspace', 'Reservations may span several days') }}
 				</NcCheckboxRadioSwitch>
+				<NcCheckboxRadioSwitch v-model="form.requiresCheckIn" type="switch">
+					{{ t('interspace', 'People have to check in when they arrive') }}
+				</NcCheckboxRadioSwitch>
+				<NcTextField
+					v-if="form.requiresCheckIn"
+					:modelValue="form.autoReleaseAfter ?? ''"
+					type="number"
+					min="1"
+					:label="t('interspace', 'Release after … minutes without check-in')"
+					:error="errors.autoReleaseAfter !== undefined"
+					:helperText="errors.autoReleaseAfter ?? t('interspace', 'Leave empty to keep reservations nobody checked in to.')"
+					@update:modelValue="(value) => form.autoReleaseAfter = value === '' ? null : Number(value)" />
+			</fieldset>
+
+			<fieldset v-if="resourceAttributes.length > 0" class="resource-editor__group">
+				<legend>{{ t('interspace', 'Additional information') }}</legend>
+				<AttributeFields v-model="form.attributes" :attributes="resourceAttributes" :errors="errorsByAttribute" />
 			</fieldset>
 
 			<fieldset class="resource-editor__group">

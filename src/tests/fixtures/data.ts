@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { GeneratedSlot, Occupancy, Reservation, Resource, Schedule } from '../../api/types.ts'
+import type { Accessory, Attribute, GeneratedSlot, Occupancy, Reservation, Resource, Schedule } from '../../api/types.ts'
 
 export const schedule: Schedule = {
 	id: 1,
@@ -38,10 +38,13 @@ export function resource(overrides: Partial<Resource> = {}): Resource {
 		maxParticipants: null,
 		allowMultiDay: false,
 		requiresApproval: false,
+		requiresCheckIn: false,
+		autoReleaseAfter: null,
 		color: null,
 		sortOrder: null,
 		access: 'book',
 		isAdmin: false,
+		attributes: {},
 		...overrides,
 	}
 }
@@ -87,6 +90,42 @@ export function occupancy(overrides: Partial<Occupancy> = {}): Occupancy {
 }
 
 /**
+ * An optional text attribute of reservations.
+ *
+ * @param overrides fields to change
+ */
+export function attribute(overrides: Partial<Attribute> = {}): Attribute {
+	return {
+		id: 3,
+		entity: 'reservation',
+		type: 'text',
+		label: 'Cost center',
+		required: false,
+		pattern: null,
+		options: [],
+		adminOnly: false,
+		sortOrder: 0,
+		...overrides,
+	}
+}
+
+/**
+ * An unlimited accessory that goes with every resource.
+ *
+ * @param overrides fields to change
+ */
+export function accessory(overrides: Partial<Accessory> = {}): Accessory {
+	return {
+		id: 7,
+		name: 'Projector',
+		description: null,
+		quantity: null,
+		resources: [],
+		...overrides,
+	}
+}
+
+/**
  * Reservation details with sensible defaults.
  *
  * @param overrides fields to change
@@ -108,8 +147,12 @@ export function reservation(overrides: Partial<Reservation> = {}): Reservation {
 		participants: ['bob'],
 		invitees: ['carol'],
 		guests: [{ email: 'guest@example.com', name: 'Guest' }],
+		accessories: [],
+		attributes: {},
 		canEdit: true,
 		displayNames: { alice: 'Alice Example', bob: 'Bob Example', carol: 'Carol Example' },
+		reminders: { beforeStart: null, beforeEnd: null },
+		checkIn: null,
 		...overrides,
 	}
 }

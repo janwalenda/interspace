@@ -11,6 +11,7 @@ namespace OCA\Interspace\Service;
 
 use DateTimeZone;
 use OCA\Interspace\Db\BookableResourceMapper;
+use OCA\Interspace\Db\QuotaMapper;
 use OCA\Interspace\Db\Schedule;
 use OCA\Interspace\Db\ScheduleMapper;
 use OCA\Interspace\Db\Slot;
@@ -40,6 +41,7 @@ final class ScheduleService {
 	 * @psalm-api instantiated by the Nextcloud DI container
 	 */
 	public function __construct(
+		private readonly QuotaMapper $quotas,
 		private readonly ScheduleMapper $schedules,
 		private readonly SlotMapper $slots,
 		private readonly BookableResourceMapper $resources,
@@ -121,6 +123,7 @@ final class ScheduleService {
 		}
 		$this->atomic(function () use ($schedule): void {
 			$this->slots->deleteBySchedule($schedule->getId());
+			$this->quotas->deleteBySchedule($schedule->getId());
 			$this->schedules->delete($schedule);
 		}, $this->db);
 	}

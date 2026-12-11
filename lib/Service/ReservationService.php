@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace OCA\Interspace\Service;
 
 use DateTimeZone;
+use OCA\Interspace\Db\Accessory;
+use OCA\Interspace\Db\AccessoryMapper;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Db\Participant;
@@ -20,8 +22,11 @@ use OCA\Interspace\Db\ReservationSeries;
 use OCA\Interspace\Db\ReservationSeriesMapper;
 use OCA\Interspace\Db\ResourceBooking;
 use OCA\Interspace\Db\Schedule;
+use OCA\Interspace\Db\SeriesAccessory;
+use OCA\Interspace\Db\SeriesAccessoryMapper;
 use OCA\Interspace\Db\SeriesResource;
 use OCA\Interspace\Db\SeriesResourceMapper;
+use OCA\Interspace\Domain\Enum\AttributeEntity;
 use OCA\Interspace\Domain\Enum\ChangeScope;
 use OCA\Interspace\Domain\Enum\ParticipantRole;
 use OCA\Interspace\Domain\Enum\ReservationStatus;
@@ -32,6 +37,7 @@ use OCA\Interspace\Event\ReservationApprovedEvent;
 use OCA\Interspace\Event\ReservationCreatedEvent;
 use OCA\Interspace\Event\ReservationDeletedEvent;
 use OCA\Interspace\Event\ReservationRejectedEvent;
+use OCA\Interspace\Event\ReservationReleasedEvent;
 use OCA\Interspace\Event\ReservationUpdatedEvent;
 use OCA\Interspace\Exception\ConflictException;
 use OCA\Interspace\Exception\ForbiddenException;
@@ -39,6 +45,7 @@ use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\RuleViolationException;
 use OCA\Interspace\Exception\ValidationException;
 use OCA\Interspace\Service\Input\InputReader;
+use OCA\Interspace\Service\Input\Reminders;
 use OCA\Interspace\Service\Input\ReservationInput;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\TTransactional;
@@ -64,6 +71,7 @@ final class ReservationService {
 	public const CODE_UNKNOWN_RESOURCE = 'unknown_resource';
 	public const CODE_MIXED_SCHEDULES = 'mixed_schedules';
 	public const CODE_UNKNOWN_USER = 'unknown_user';
+	public const CODE_UNKNOWN_ACCESSORY = 'unknown_accessory';
 	public const CODE_OWNER_AS_PARTICIPANT = 'owner_as_participant';
 	public const CODE_INVALID_RANGE = 'invalid_range';
 	public const MAX_REASON_LENGTH = 1000;
@@ -77,6 +85,9 @@ final class ReservationService {
 		private readonly ReservationMapper $reservations,
 		private readonly SeriesResourceMapper $seriesResources,
 		private readonly ParticipantMapper $participants,
+		private readonly SeriesAccessoryMapper $seriesAccessories,
+		private readonly AccessoryMapper $accessories,
+		private readonly AttributeService $attributes,
 		private readonly BookableResourceMapper $resources,
 		private readonly ScheduleService $schedules,
 		private readonly PermissionService $permissions,
@@ -122,7 +133,18 @@ final class ReservationService {
 			$this->reservations->findBySeries($seriesId),
 			array_map(static fn (SeriesResource $link): int => $link->getResourceId(), $this->seriesResources->findBySeries($seriesId)),
 			$this->participants->findBySeries($seriesId),
+			$this->seriesAccessories->findBySeries($seriesId),
+			$this->attributes->valuesOf(AttributeEntity::Reservation, [$seriesId])[$seriesId] ?? [],
 		);
+	}
+
+	/**
+	 * Custom attribute values of a series as the user may see them.
+	 *
+	 * @return array<int, string|bool>
+	 */
+	public function attributesFor(IUser $user, SeriesSnapshot $snapshot): array {
+		return $this->attributes->present(AttributeEntity::Reservation, $snapshot->attributes, $this->canDecide($user, $snapshot));
 	}
 
 	/**
@@ -165,8 +187,13 @@ final class ReservationService {
 
 		$replaced = $this->affectedReservations($selected, $scope);
 		$replacedIds = array_map(static fn (Reservation $r): int => $r->getId(), $replaced);
+		if ($input->reminders === null) {
+			// Keep the reminders, also for the new series a split creates.
+			$current = $selected->snapshot->series;
+			$input = $input->withReminders(new Reminders($current->getReminderStart(), $current->getReminderEnd()));
+		}
 		$plannedInput = $scope === ChangeScope::This ? $input->withoutRecurrence() : $input;
-		$plan = $this->plan($actor, $ownerUid, $plannedInput, $replacedIds);
+		$plan = $this->plan($actor, $ownerUid, $plannedInput, $replacedIds, $selected->snapshot->attributes);
 
 		$snapshot = $this->atomic(function () use ($selected, $scope, $replaced, $plannedInput, $plan, $ownerUid): SeriesSnapshot {
 			$series = $selected->snapshot->series;
@@ -175,6 +202,7 @@ final class ReservationService {
 				$reservations = $this->syncReservations($series, $selected->snapshot->reservations, $plan);
 				$this->seriesResources->deleteBySeries($series->getId());
 				$this->participants->deleteBySeries($series->getId());
+				$this->seriesAccessories->deleteBySeries($series->getId());
 				return $this->writeLinksAndPeople($series, $reservations, $plannedInput, $plan);
 			}
 			foreach ($replaced as $reservation) {
@@ -217,8 +245,36 @@ final class ReservationService {
 
 		$snapshot = $selected->snapshot;
 		$this->events->dispatchTyped(new ReservationDeletedEvent(
-			new SeriesSnapshot($snapshot->series, $deleted, $snapshot->resourceIds, $snapshot->participants),
+			new SeriesSnapshot($snapshot->series, $deleted, $snapshot->resourceIds, $snapshot->participants, $snapshot->accessories, $snapshot->attributes),
 			$actor->getUID(),
+		));
+	}
+
+	/**
+	 * Release an occurrence nobody checked in to; everybody involved is told by the released event.
+	 *
+	 * @throws NotFoundException
+	 */
+	public function release(int $reservationId): void {
+		$selected = $this->find($reservationId);
+		$scope = $this->effectiveScope($selected, ChangeScope::This);
+		$released = $this->affectedReservations($selected, $scope);
+
+		$this->atomic(function () use ($selected, $scope, $released): void {
+			if ($scope === ChangeScope::All) {
+				$this->deleteChildren($selected->snapshot->series->getId());
+				$this->series->delete($selected->snapshot->series);
+				return;
+			}
+			foreach ($released as $reservation) {
+				$this->reservations->delete($reservation);
+			}
+		}, $this->db);
+
+		$snapshot = $selected->snapshot;
+		$this->events->dispatchTyped(new ReservationReleasedEvent(
+			new SeriesSnapshot($snapshot->series, $released, $snapshot->resourceIds, $snapshot->participants, $snapshot->accessories, $snapshot->attributes),
+			'',
 		));
 	}
 
@@ -299,7 +355,7 @@ final class ReservationService {
 		$series->setReservationStatus($target);
 		$series->setUpdatedAt($this->time->getTime());
 		$this->series->update($series);
-		return new SeriesSnapshot($series, $snapshot->reservations, $snapshot->resourceIds, $snapshot->participants);
+		return new SeriesSnapshot($series, $snapshot->reservations, $snapshot->resourceIds, $snapshot->participants, $snapshot->accessories, $snapshot->attributes);
 	}
 
 	/**
@@ -373,12 +429,16 @@ final class ReservationService {
 	 * Validate references, people and booking rules and determine the status.
 	 *
 	 * @param list<int> $replacedReservationIds
+	 * @param array<int, string> $storedAttributes current custom attribute values of a changed series
 	 * @throws ValidationException
 	 * @throws RuleViolationException
 	 */
-	private function plan(IUser $actor, string $ownerUid, ReservationInput $input, array $replacedReservationIds): ReservationPlan {
+	private function plan(IUser $actor, string $ownerUid, ReservationInput $input, array $replacedReservationIds, array $storedAttributes = []): ReservationPlan {
 		$resources = $this->loadResources($actor, $input->resourceIds);
 		$this->validatePeople($ownerUid, $input);
+		$this->validateAccessories($input);
+		$isAdmin = array_filter($resources, fn (BookableResource $r): bool => $this->permissions->isResourceAdmin($actor, $r)) !== [];
+		$attributes = $this->attributes->validate(AttributeEntity::Reservation, $input->attributes, $isAdmin, $storedAttributes);
 		$scheduleId = $resources[0]->getScheduleId();
 		$schedule = $this->schedules->find($scheduleId);
 		$timeZone = new DateTimeZone($schedule->timeZoneName());
@@ -397,6 +457,8 @@ final class ReservationService {
 			$occurrences,
 			$input->participantCount(),
 			$replacedReservationIds,
+			$input->accessoryQuantities(),
+			$ownerUid,
 		);
 		if ($violations !== []) {
 			throw new RuleViolationException($violations);
@@ -408,7 +470,7 @@ final class ReservationService {
 				$needsApproval = true;
 			}
 		}
-		return new ReservationPlan($resources, $occurrences, $needsApproval ? ReservationStatus::Pending : ReservationStatus::Approved, $timeZone);
+		return new ReservationPlan($resources, $occurrences, $needsApproval ? ReservationStatus::Pending : ReservationStatus::Approved, $timeZone, $attributes);
 	}
 
 	/**
@@ -458,6 +520,20 @@ final class ReservationService {
 		$errors->throwIfInvalid();
 	}
 
+	/**
+	 * @throws ValidationException for unknown accessories
+	 */
+	private function validateAccessories(ReservationInput $input): void {
+		$known = array_flip(array_map(static fn (Accessory $a): int => $a->getId(), $this->accessories->findByIds(array_keys($input->accessoryQuantities()))));
+		$errors = new InputReader([]);
+		foreach ($input->accessories as $index => $accessory) {
+			if (!isset($known[$accessory->accessoryId])) {
+				$errors->error("accessories.{$index}.id", self::CODE_UNKNOWN_ACCESSORY, "Accessory {$accessory->accessoryId} does not exist");
+			}
+		}
+		$errors->throwIfInvalid();
+	}
+
 	private function persistNewSeries(string $ownerUid, ReservationInput $input, ReservationPlan $plan): SeriesSnapshot {
 		$series = new ReservationSeries();
 		$series->setReference($this->random->generate(self::REFERENCE_LENGTH, ISecureRandom::CHAR_UPPER . ISecureRandom::CHAR_DIGITS));
@@ -472,6 +548,10 @@ final class ReservationService {
 		$series->setDescription($input->description);
 		$series->setReservationStatus($status);
 		$series->setRecurrence($input->recurrence === null ? null : json_encode($input->recurrence->toArray(), JSON_THROW_ON_ERROR));
+		if ($input->reminders !== null) {
+			$series->setReminderStart($input->reminders->beforeStart);
+			$series->setReminderEnd($input->reminders->beforeEnd);
+		}
 		$series->setUpdatedAt($this->time->getTime());
 		return $series;
 	}
@@ -490,6 +570,11 @@ final class ReservationService {
 		$reservations = [];
 		foreach ($plan->occurrences as $index => $occurrence) {
 			$reservation = $existing[$index] ?? new Reservation();
+			if ($reservation->getStartsAt() !== $occurrence->start->getTimestamp()) {
+				// A moved occurrence needs a new check-in.
+				$reservation->setCheckedInAt(null);
+				$reservation->setCheckedOutAt(null);
+			}
 			$reservation->setSeriesId($series->getId());
 			$reservation->setStartsAt($occurrence->start->getTimestamp());
 			$reservation->setEndsAt($occurrence->end->getTimestamp());
@@ -529,13 +614,25 @@ final class ReservationService {
 			$participant->setDisplayName($guest->name);
 			$participants[] = $this->participants->insert($participant);
 		}
-		return new SeriesSnapshot($series, $reservations, array_map(static fn (BookableResource $r): int => $r->getId(), $plan->resources), $participants);
+		$accessories = [];
+		foreach ($input->accessories as $requested) {
+			$accessory = new SeriesAccessory();
+			$accessory->setSeriesId($series->getId());
+			$accessory->setAccessoryId($requested->accessoryId);
+			$accessory->setQuantity($requested->quantity);
+			$accessories[] = $this->seriesAccessories->insert($accessory);
+		}
+		usort($accessories, static fn (SeriesAccessory $a, SeriesAccessory $b): int => $a->getAccessoryId() <=> $b->getAccessoryId());
+		$this->attributes->store(AttributeEntity::Reservation, $series->getId(), $plan->attributes);
+		return new SeriesSnapshot($series, $reservations, array_map(static fn (BookableResource $r): int => $r->getId(), $plan->resources), $participants, $accessories, $plan->attributes);
 	}
 
 	private function deleteChildren(int $seriesId): void {
 		$this->reservations->deleteBySeries($seriesId);
 		$this->seriesResources->deleteBySeries($seriesId);
 		$this->participants->deleteBySeries($seriesId);
+		$this->seriesAccessories->deleteBySeries($seriesId);
+		$this->attributes->forget(AttributeEntity::Reservation, $seriesId);
 	}
 
 	/**

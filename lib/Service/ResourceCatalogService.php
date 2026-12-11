@@ -14,16 +14,21 @@ use OCA\Interspace\Db\ResourceGroup;
 use OCA\Interspace\Db\ResourceGroupMapper;
 use OCA\Interspace\Db\ResourceType;
 use OCA\Interspace\Db\ResourceTypeMapper;
+use OCA\Interspace\Domain\Enum\AttributeEntity;
 use OCA\Interspace\Exception\ConflictException;
 use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\ValidationException;
 use OCA\Interspace\Service\Input\InputReader;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\TTransactional;
+use OCP\IDBConnection;
 
 /**
  * Resource types and the hierarchical tree of resource groups.
  */
 final class ResourceCatalogService {
+	use TTransactional;
+
 	public const MAX_NAME_LENGTH = 255;
 	public const CODE_CYCLE = 'cycle';
 	public const CODE_UNKNOWN_PARENT = 'unknown_parent';
@@ -35,6 +40,8 @@ final class ResourceCatalogService {
 		private readonly ResourceTypeMapper $types,
 		private readonly ResourceGroupMapper $groups,
 		private readonly BookableResourceMapper $resources,
+		private readonly AttributeService $attributes,
+		private readonly IDBConnection $db,
 	) {
 	}
 
@@ -46,18 +53,33 @@ final class ResourceCatalogService {
 	}
 
 	/**
+	 * @param array<array-key, mixed>|null $attributes custom attribute values; null sets none
 	 * @throws ValidationException
 	 */
-	public function createType(string $name, ?string $description): ResourceType {
-		return $this->types->insert($this->applyType(new ResourceType(), $name, $description));
+	public function createType(string $name, ?string $description, ?array $attributes = null): ResourceType {
+		$type = $this->applyType(new ResourceType(), $name, $description);
+		$values = $this->attributes->validate(AttributeEntity::ResourceType, $attributes ?? [], true);
+		return $this->atomic(function () use ($type, $values): ResourceType {
+			$type = $this->types->insert($type);
+			$this->attributes->store(AttributeEntity::ResourceType, $type->getId(), $values);
+			return $type;
+		}, $this->db);
 	}
 
 	/**
+	 * @param array<array-key, mixed>|null $attributes custom attribute values; null keeps the current ones
 	 * @throws NotFoundException
 	 * @throws ValidationException
 	 */
-	public function updateType(int $id, string $name, ?string $description): ResourceType {
-		return $this->types->update($this->applyType($this->findType($id), $name, $description));
+	public function updateType(int $id, string $name, ?string $description, ?array $attributes = null): ResourceType {
+		$type = $this->applyType($this->findType($id), $name, $description);
+		$stored = $this->attributes->valuesOf(AttributeEntity::ResourceType, [$id])[$id] ?? [];
+		$values = $this->attributes->validate(AttributeEntity::ResourceType, $attributes, true, $stored);
+		return $this->atomic(function () use ($type, $values): ResourceType {
+			$type = $this->types->update($type);
+			$this->attributes->store(AttributeEntity::ResourceType, $type->getId(), $values);
+			return $type;
+		}, $this->db);
 	}
 
 	/**
@@ -69,7 +91,10 @@ final class ResourceCatalogService {
 		if ($this->resources->existsWithType($id)) {
 			throw new ConflictException('Resources still use this type');
 		}
-		$this->types->delete($type);
+		$this->atomic(function () use ($type): void {
+			$this->attributes->forget(AttributeEntity::ResourceType, $type->getId());
+			$this->types->delete($type);
+		}, $this->db);
 	}
 
 	/**

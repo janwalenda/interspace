@@ -13,11 +13,13 @@ use OCA\Interspace\AppInfo\Application;
 use OCA\Interspace\Controller\Serializer\ResourceSerializer;
 use OCA\Interspace\Db\ResourceGroup;
 use OCA\Interspace\Db\ResourceType;
+use OCA\Interspace\Domain\Enum\AttributeEntity;
 use OCA\Interspace\Exception\ConflictException;
 use OCA\Interspace\Exception\ForbiddenException;
 use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\ValidationException;
 use OCA\Interspace\ResponseDefinitions;
+use OCA\Interspace\Service\AttributeService;
 use OCA\Interspace\Service\PermissionService;
 use OCA\Interspace\Service\ResourceCatalogService;
 use OCA\Interspace\Service\UserContext;
@@ -45,6 +47,7 @@ final class ResourceCatalogController extends OCSController {
 		private readonly ResourceCatalogService $catalog,
 		private readonly PermissionService $permissions,
 		private readonly ResourceSerializer $serializer,
+		private readonly AttributeService $attributes,
 		private readonly UserContext $userContext,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -53,14 +56,22 @@ final class ResourceCatalogController extends OCSController {
 	/**
 	 * List resource types
 	 *
-	 * @return DataResponse<Http::STATUS_OK, list<InterspaceResourceType>, array{}>
+	 * @return DataResponse<Http::STATUS_OK, list<InterspaceResourceType>, array{}>|DataResponse<Http::STATUS_FORBIDDEN, InterspaceError, array{}>
 	 *
 	 * 200: Resource types ordered by name
+	 * 403: Not signed in
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/resource-types')]
 	public function types(): DataResponse {
-		return new DataResponse(array_map(fn (ResourceType $type): array => $this->serializer->type($type), $this->catalog->types()));
+		try {
+			$types = $this->catalog->types();
+			$values = $this->attributes->valuesOf(AttributeEntity::ResourceType, array_map(static fn (ResourceType $type): int => $type->getId(), $types));
+			$isAdmin = $this->permissions->isAppAdmin($this->userContext->user());
+			return new DataResponse(array_map(fn (ResourceType $type): array => $this->presentType($type, $isAdmin, $values[$type->getId()] ?? []), $types));
+		} catch (ForbiddenException $e) {
+			return $this->forbidden($e);
+		}
 	}
 
 	/**
@@ -68,6 +79,7 @@ final class ResourceCatalogController extends OCSController {
 	 *
 	 * @param string $name Name of the type
 	 * @param string|null $description Description
+	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID
 	 * @return DataResponse<Http::STATUS_CREATED, InterspaceResourceType, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, InterspaceError, array{}>
 	 *
 	 * 201: Resource type created
@@ -76,10 +88,11 @@ final class ResourceCatalogController extends OCSController {
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'POST', url: '/api/v1/resource-types')]
-	public function createType(string $name, ?string $description = null): DataResponse {
+	public function createType(string $name, ?string $description = null, ?array $attributes = null): DataResponse {
 		try {
 			$this->permissions->requireAppAdmin($this->userContext->user());
-			return new DataResponse($this->serializer->type($this->catalog->createType($name, $description)), Http::STATUS_CREATED);
+			$type = $this->catalog->createType($name, $description, $attributes);
+			return new DataResponse($this->presentType($type, true), Http::STATUS_CREATED);
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (ValidationException $e) {
@@ -93,6 +106,7 @@ final class ResourceCatalogController extends OCSController {
 	 * @param int $id ID of the type
 	 * @param string $name Name of the type
 	 * @param string|null $description Description
+	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID; null keeps the stored ones
 	 * @return DataResponse<Http::STATUS_OK, InterspaceResourceType, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, InterspaceError, array{}>
 	 *
 	 * 200: Resource type updated
@@ -102,10 +116,10 @@ final class ResourceCatalogController extends OCSController {
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/resource-types/{id}', requirements: ['id' => '\d+'])]
-	public function updateType(int $id, string $name, ?string $description = null): DataResponse {
+	public function updateType(int $id, string $name, ?string $description = null, ?array $attributes = null): DataResponse {
 		try {
 			$this->permissions->requireAppAdmin($this->userContext->user());
-			return new DataResponse($this->serializer->type($this->catalog->updateType($id, $name, $description)));
+			return new DataResponse($this->presentType($this->catalog->updateType($id, $name, $description, $attributes), true));
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (NotFoundException $e) {
@@ -232,5 +246,14 @@ final class ResourceCatalogController extends OCSController {
 		} catch (ConflictException $e) {
 			return $this->conflict($e);
 		}
+	}
+
+	/**
+	 * @param array<int, string>|null $values stored attribute values; loaded when null
+	 * @return InterspaceResourceType
+	 */
+	private function presentType(ResourceType $type, bool $isAdmin, ?array $values = null): array {
+		$values ??= $this->attributes->valuesOf(AttributeEntity::ResourceType, [$type->getId()])[$type->getId()] ?? [];
+		return $this->serializer->type($type, $this->attributes->present(AttributeEntity::ResourceType, $values, $isAdmin));
 	}
 }

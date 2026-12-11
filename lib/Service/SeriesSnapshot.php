@@ -12,22 +12,27 @@ namespace OCA\Interspace\Service;
 use OCA\Interspace\Db\Participant;
 use OCA\Interspace\Db\Reservation;
 use OCA\Interspace\Db\ReservationSeries;
+use OCA\Interspace\Db\SeriesAccessory;
 use OCA\Interspace\Domain\Enum\ParticipantRole;
 
 /**
- * A reservation series with its occurrences, booked resources and participants.
+ * A reservation series with its occurrences, booked resources, participants, accessories and custom attributes.
  */
 final readonly class SeriesSnapshot {
 	/**
 	 * @param list<Reservation> $reservations ordered by start
 	 * @param list<int> $resourceIds
 	 * @param list<Participant> $participants
+	 * @param list<SeriesAccessory> $accessories ordered by accessory
+	 * @param array<int, string> $attributes stored custom attribute values keyed by attribute ID
 	 */
 	public function __construct(
 		public ReservationSeries $series,
 		public array $reservations,
 		public array $resourceIds,
 		public array $participants,
+		public array $accessories = [],
+		public array $attributes = [],
 	) {
 	}
 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { AdminScope, Permission, Resource, ResourceGroup, ResourceInput, ResourceType, ScheduleDetails, ScheduleInput, Settings } from '../api/types.ts'
+import type { Accessory, AccessoryInput, AdminScope, Attribute, AttributeInput, AttributeValues, Blackout, Permission, Quota, QuotaInput, Resource, ResourceGroup, ResourceInput, ResourceType, ScheduleDetails, ScheduleInput, Settings } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
@@ -20,6 +20,10 @@ export const useAdminStore = defineStore('admin', () => {
 	const groups = ref<ResourceGroup[]>([])
 	const settings = ref<Settings>({ pendingBlocksSlots: true })
 	const appAdminGroups = ref<string[]>([])
+	const blackouts = ref<Blackout[]>([])
+	const accessories = ref<Accessory[]>([])
+	const attributes = ref<Attribute[]>([])
+	const quotas = ref<Quota[]>([])
 	const loading = ref(false)
 	const loaded = ref(false)
 
@@ -32,13 +36,17 @@ export const useAdminStore = defineStore('admin', () => {
 	async function load(): Promise<void> {
 		loading.value = true
 		try {
-			const [scheduleList, resourceList, typeList, groupList, currentSettings, admins] = await Promise.all([
+			const [scheduleList, resourceList, typeList, groupList, currentSettings, admins, blackoutList, accessoryList, attributeList, quotaList] = await Promise.all([
 				api.schedules(),
 				api.resources(),
 				api.resourceTypes(),
 				api.resourceGroups(),
 				api.settings(),
 				api.adminGroups('app'),
+				api.blackouts(),
+				api.accessories(),
+				api.attributes(),
+				api.quotas(),
 			])
 			schedules.value = await Promise.all(scheduleList.map((schedule) => api.schedule(schedule.id)))
 			resources.value = resourceList
@@ -46,6 +54,10 @@ export const useAdminStore = defineStore('admin', () => {
 			groups.value = groupList
 			settings.value = currentSettings
 			appAdminGroups.value = admins.groups
+			blackouts.value = blackoutList
+			accessories.value = accessoryList
+			attributes.value = attributeList
+			quotas.value = quotaList
 			loaded.value = true
 		} finally {
 			loading.value = false
@@ -125,9 +137,10 @@ export const useAdminStore = defineStore('admin', () => {
 	 * @param id ID of the type to update, null to create one
 	 * @param name name of the type
 	 * @param description optional description
+	 * @param attributeValues custom attribute values
 	 */
-	async function saveType(id: number | null, name: string, description: string | null): Promise<void> {
-		const saved = id === null ? await api.createResourceType(name, description) : await api.updateResourceType(id, name, description)
+	async function saveType(id: number | null, name: string, description: string | null, attributeValues: AttributeValues = {}): Promise<void> {
+		const saved = id === null ? await api.createResourceType(name, description, attributeValues) : await api.updateResourceType(id, name, description, attributeValues)
 		types.value = upsert(types.value, saved)
 	}
 
@@ -160,6 +173,83 @@ export const useAdminStore = defineStore('admin', () => {
 	}
 
 	/**
+	 * Show a saved blackout; the editor talks to the API itself because saving has two steps.
+	 *
+	 * @param blackout the blackout as saved by the server
+	 */
+	function blackoutSaved(blackout: Blackout): void {
+		blackouts.value = upsert(blackouts.value, blackout).sort((a, b) => a.start.localeCompare(b.start))
+	}
+
+	/**
+	 * @param id ID of the blackout
+	 */
+	async function deleteBlackout(id: number): Promise<void> {
+		await api.deleteBlackout(id)
+		blackouts.value = blackouts.value.filter((blackout) => blackout.id !== id)
+	}
+
+	/**
+	 * Create an accessory, or update it when an ID is given.
+	 *
+	 * @param id ID of the accessory to update, null to create one
+	 * @param input the accessory
+	 */
+	async function saveAccessory(id: number | null, input: AccessoryInput): Promise<Accessory> {
+		const saved = id === null ? await api.createAccessory(input) : await api.updateAccessory(id, input)
+		accessories.value = byName(upsert(accessories.value, saved))
+		return saved
+	}
+
+	/**
+	 * @param id ID of the accessory
+	 */
+	async function deleteAccessory(id: number): Promise<void> {
+		await api.deleteAccessory(id)
+		accessories.value = accessories.value.filter((accessory) => accessory.id !== id)
+	}
+
+	/**
+	 * Create a custom attribute, or update it when an ID is given.
+	 *
+	 * @param id ID of the attribute to update, null to create one
+	 * @param input the attribute
+	 */
+	async function saveAttribute(id: number | null, input: AttributeInput): Promise<Attribute> {
+		const saved = id === null ? await api.createAttribute(input) : await api.updateAttribute(id, input)
+		attributes.value = upsert(attributes.value, saved)
+		return saved
+	}
+
+	/**
+	 * @param id ID of the attribute
+	 */
+	async function deleteAttribute(id: number): Promise<void> {
+		await api.deleteAttribute(id)
+		attributes.value = attributes.value.filter((attribute) => attribute.id !== id)
+	}
+
+	/**
+	 * Create a quota, or update it when an ID is given.
+	 *
+	 * @param id ID of the quota to update, null to create one
+	 * @param input the quota
+	 */
+	async function saveQuota(id: number | null, input: QuotaInput): Promise<Quota> {
+		const saved = id === null ? await api.createQuota(input) : await api.updateQuota(id, input)
+		quotas.value = upsert(quotas.value, saved)
+		return saved
+	}
+
+	/**
+	 * @param id ID of the quota
+	 */
+	async function deleteQuota(id: number): Promise<void> {
+		await api.deleteQuota(id)
+		quotas.value = quotas.value.filter((quota) => quota.id !== id)
+	}
+
+	/**
 	 * @param changed the new global settings
 	 */
 	async function saveSettings(changed: Settings): Promise<void> {
@@ -189,6 +279,10 @@ export const useAdminStore = defineStore('admin', () => {
 		groups,
 		settings,
 		appAdminGroups,
+		blackouts,
+		accessories,
+		attributes,
+		quotas,
 		loading,
 		loaded,
 		load,
@@ -204,5 +298,13 @@ export const useAdminStore = defineStore('admin', () => {
 		deleteGroup,
 		saveSettings,
 		saveAdminGroups,
+		blackoutSaved,
+		deleteBlackout,
+		saveAccessory,
+		deleteAccessory,
+		saveQuota,
+		deleteQuota,
+		saveAttribute,
+		deleteAttribute,
 	}
 })

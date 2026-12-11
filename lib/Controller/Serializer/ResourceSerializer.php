@@ -28,9 +28,10 @@ final class ResourceSerializer {
 	/**
 	 * @param PermissionLevel|null $access the current user's access level
 	 * @param bool $isAdmin whether the current user administers the resource
+	 * @param array<int, string|bool> $attributes custom attribute values the user may see
 	 * @return InterspaceResource
 	 */
-	public function resource(BookableResource $resource, ?PermissionLevel $access, bool $isAdmin): array {
+	public function resource(BookableResource $resource, ?PermissionLevel $access, bool $isAdmin, array $attributes = []): array {
 		return [
 			'id' => $resource->getId(),
 			'scheduleId' => $resource->getScheduleId(),
@@ -49,10 +50,13 @@ final class ResourceSerializer {
 			'maxParticipants' => $resource->getMaxParticipants(),
 			'allowMultiDay' => $resource->getAllowMultiDay(),
 			'requiresApproval' => $resource->getRequiresApproval(),
+			'requiresCheckIn' => $resource->getRequiresCheckIn(),
+			'autoReleaseAfter' => $resource->getAutoReleaseAfter(),
 			'color' => $resource->getColor(),
 			'sortOrder' => $resource->getSortOrder(),
 			'access' => $access?->key(),
 			'isAdmin' => $isAdmin,
+			'attributes' => $attributes,
 		];
 	}
 
@@ -68,10 +72,11 @@ final class ResourceSerializer {
 	}
 
 	/**
+	 * @param array<int, string|bool> $attributes custom attribute values the user may see
 	 * @return InterspaceResourceType
 	 */
-	public function type(ResourceType $type): array {
-		return ['id' => $type->getId(), 'name' => $type->getName(), 'description' => $type->getDescription()];
+	public function type(ResourceType $type, array $attributes = []): array {
+		return ['id' => $type->getId(), 'name' => $type->getName(), 'description' => $type->getDescription(), 'attributes' => $attributes];
 	}
 
 	/**

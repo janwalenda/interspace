@@ -26,6 +26,20 @@ namespace OCA\Interspace;
  *     violations?: list<InterspaceViolation>,
  * }
  *
+ * @psalm-type InterspaceAttributeValues = array<int, string|bool>
+ *
+ * @psalm-type InterspaceAttribute = array{
+ *     id: int,
+ *     entity: string,
+ *     type: string,
+ *     label: string,
+ *     required: bool,
+ *     pattern: string|null,
+ *     options: list<string>,
+ *     adminOnly: bool,
+ *     sortOrder: int,
+ * }
+ *
  * @psalm-type InterspaceSlot = array{
  *     weekday: int|null,
  *     startMinute: int,
@@ -70,10 +84,13 @@ namespace OCA\Interspace;
  *     maxParticipants: int|null,
  *     allowMultiDay: bool,
  *     requiresApproval: bool,
+ *     requiresCheckIn: bool,
+ *     autoReleaseAfter: int|null,
  *     color: string|null,
  *     sortOrder: int|null,
  *     access: string|null,
  *     isAdmin: bool,
+ *     attributes: InterspaceAttributeValues,
  * }
  *
  * @psalm-type InterspacePermission = array{
@@ -86,6 +103,7 @@ namespace OCA\Interspace;
  *     id: int,
  *     name: string,
  *     description: string|null,
+ *     attributes: InterspaceAttributeValues,
  * }
  *
  * @psalm-type InterspaceResourceGroup = array{
@@ -125,8 +143,71 @@ namespace OCA\Interspace;
  *     participants: list<string>,
  *     invitees: list<string>,
  *     guests: list<array{email: string, name: string|null}>,
+ *     accessories: list<array{id: int, quantity: int}>,
+ *     attributes: InterspaceAttributeValues,
  *     canEdit: bool,
  *     displayNames: array<string, string>,
+ *     reminders: array{beforeStart: int|null, beforeEnd: int|null},
+ *     checkIn: array{checkedInAt: string|null, checkedOutAt: string|null, releaseAt: string|null, canCheckIn: bool, canCheckOut: bool}|null,
+ * }
+ *
+ * @psalm-type InterspaceQuota = array{
+ *     id: int,
+ *     unit: string,
+ *     amount: int,
+ *     period: string,
+ *     groupId: string|null,
+ *     scheduleId: int|null,
+ *     resourceId: int|null,
+ * }
+ *
+ * @psalm-type InterspaceBlackout = array{
+ *     id: int,
+ *     title: string,
+ *     scheduleId: int,
+ *     resourceIds: list<int>,
+ *     start: string,
+ *     end: string,
+ *     recurrence: array<string, mixed>|null,
+ *     occurrences: int,
+ * }
+ *
+ * @psalm-type InterspaceBlackoutPeriod = array{
+ *     blackoutId: int,
+ *     title: string,
+ *     resourceIds: list<int>,
+ *     start: string,
+ *     end: string,
+ * }
+ *
+ * @psalm-type InterspaceBlackoutConflict = array{
+ *     reservationId: int,
+ *     seriesId: int,
+ *     title: string,
+ *     owner: string,
+ *     start: string,
+ *     end: string,
+ *     resourceIds: list<int>,
+ * }
+ *
+ * @psalm-type InterspaceBlackoutResult = array{
+ *     blackout: InterspaceBlackout,
+ *     cancelled: list<InterspaceBlackoutConflict>,
+ *     kept: list<InterspaceBlackoutConflict>,
+ * }
+ *
+ * @psalm-type InterspaceAccessoryResource = array{
+ *     resourceId: int,
+ *     minQuantity: int|null,
+ *     maxQuantity: int|null,
+ * }
+ *
+ * @psalm-type InterspaceAccessory = array{
+ *     id: int,
+ *     name: string,
+ *     description: string|null,
+ *     quantity: int|null,
+ *     resources: list<InterspaceAccessoryResource>,
  * }
  *
  * @psalm-type InterspaceSettings = array{
@@ -141,6 +222,14 @@ namespace OCA\Interspace;
  *     resourceId: int|null,
  *     url: string,
  *     createdAt: int,
+ * }
+ *
+ * @psalm-type InterspaceWaitlistEntry = array{
+ *     id: int,
+ *     resourceId: int,
+ *     start: string,
+ *     end: string,
+ *     createdAt: string,
  * }
  *
  * @psalm-type InterspaceMe = array{

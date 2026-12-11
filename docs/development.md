@@ -53,6 +53,16 @@ Verify with *Administration settings → Basic settings → Send email*; the mes
 
 The Mailpit UI is at <http://localhost:8025>.
 
+## Background jobs
+
+Reminders (and later auto-release) run as Nextcloud background jobs, so the instance needs cron or
+webcron. To run one at once while developing:
+
+```sh
+docker compose exec --user www-data app php occ background-job:list --class='OCA\Interspace\BackgroundJob\SendReminders'
+docker compose exec --user www-data app php occ background-job:execute <id> --force-execute
+```
+
 ## Integration tests
 
 Integration tests run inside the Nextcloud container against its configured database:
@@ -69,6 +79,8 @@ Outside Docker, set `NEXTCLOUD_ROOT` to the Nextcloud installation and run `comp
 Playwright drives a real Chromium against a running Nextcloud with Interspace enabled and some data
 (at least one schedule with a reservation and a bookable resource with free slots in the coming days).
 The booking test creates a reservation and cancels it again, so the test account receives the usual mails.
+The CalDAV test (`caldav.spec.ts`) invites a room from an event in the test user's calendar
+(`NEXTCLOUD_CALENDAR`, default `personal`); the test user needs an email address for that.
 
 Nextcloud's welcome wizard covers the page for accounts that never saw it. Mark it as seen for the test account once:
 

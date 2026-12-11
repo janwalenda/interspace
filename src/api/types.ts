@@ -10,6 +10,29 @@ export type AccessLevel = 'view' | 'book'
 export type ReservationStatus = 'approved' | 'pending' | 'rejected' | 'cancelled'
 export type ChangeScope = 'this' | 'future' | 'all'
 
+export type AttributeEntity = 'reservation' | 'resource' | 'resource_type'
+export type AttributeType = 'text' | 'multiline' | 'select' | 'checkbox' | 'date'
+
+/** Custom attribute values keyed by attribute ID: text, or a boolean for checkboxes. */
+export type AttributeValues = Record<number, string | boolean | null>
+
+export interface Attribute {
+	id: number
+	entity: AttributeEntity
+	type: AttributeType
+	label: string
+	required: boolean
+	/** regular expression for text attributes */
+	pattern: string | null
+	/** choices of a select attribute */
+	options: string[]
+	/** only administrators see and change the value */
+	adminOnly: boolean
+	sortOrder: number
+}
+
+export type AttributeInput = Omit<Attribute, 'id'>
+
 export interface Me {
 	userId: string
 	isAppAdmin: boolean
@@ -61,10 +84,14 @@ export interface Resource {
 	maxParticipants: number | null
 	allowMultiDay: boolean
 	requiresApproval: boolean
+	requiresCheckIn: boolean
+	/** minutes after the start to release reservations nobody checked in to */
+	autoReleaseAfter: number | null
 	color: string | null
 	sortOrder: number | null
 	access: AccessLevel | null
 	isAdmin: boolean
+	attributes: AttributeValues
 }
 
 export interface Occupancy {
@@ -87,6 +114,12 @@ export interface Guest {
 	name: string | null
 }
 
+/** An accessory and how many of it are booked for every occurrence. */
+export interface BookedAccessory {
+	id: number
+	quantity: number
+}
+
 export interface Reservation {
 	id: number
 	seriesId: number
@@ -103,6 +136,11 @@ export interface Reservation {
 	participants: string[]
 	invitees: string[]
 	guests: Guest[]
+	accessories: BookedAccessory[]
+	attributes: AttributeValues
+	reminders: Reminders
+	/** check-in status; null if the booked resources do not require check-in */
+	checkIn: CheckIn | null
 	canEdit: boolean
 	/** Display names of the owner, participants and invitees, keyed by user ID. */
 	displayNames: Record<string, string>
@@ -129,6 +167,33 @@ export interface ReservationInput {
 	participants: string[]
 	invitees: string[]
 	guests: Guest[]
+	accessories: BookedAccessory[]
+	attributes: AttributeValues
+	reminders: Reminders
+}
+
+/** A booked time the current user waits for. */
+export interface WaitlistEntry {
+	id: number
+	resourceId: number
+	start: string
+	end: string
+	createdAt: string
+}
+
+export interface CheckIn {
+	checkedInAt: string | null
+	checkedOutAt: string | null
+	/** when the occurrence is released unless somebody checks in */
+	releaseAt: string | null
+	canCheckIn: boolean
+	canCheckOut: boolean
+}
+
+/** Minutes before the start and the end to remind everybody involved; null for no reminder. */
+export interface Reminders {
+	beforeStart: number | null
+	beforeEnd: number | null
 }
 
 export interface UserSuggestion {
@@ -180,6 +245,7 @@ export interface ResourceType {
 	id: number
 	name: string
 	description: string | null
+	attributes: AttributeValues
 }
 
 export interface ResourceGroup {
@@ -187,6 +253,25 @@ export interface ResourceGroup {
 	name: string
 	parentId: number | null
 }
+
+/** A resource an accessory is bound to, with limits per reservation. */
+export interface AccessoryResource {
+	resourceId: number
+	minQuantity: number | null
+	maxQuantity: number | null
+}
+
+export interface Accessory {
+	id: number
+	name: string
+	description: string | null
+	/** number in stock; null means unlimited */
+	quantity: number | null
+	/** resources it goes with; empty means every resource */
+	resources: AccessoryResource[]
+}
+
+export type AccessoryInput = Omit<Accessory, 'id'>
 
 export type AdminScope = 'app' | 'schedule' | 'resource'
 
@@ -199,3 +284,67 @@ export interface AdminGroups {
 export interface Settings {
 	pendingBlocksSlots: boolean
 }
+
+export type BlackoutConflictMode = 'keep' | 'cancel'
+
+export interface Blackout {
+	id: number
+	title: string
+	scheduleId: number
+	resourceIds: number[]
+	start: string
+	end: string
+	recurrence: Record<string, unknown> | null
+	occurrences: number
+}
+
+export interface BlackoutPeriod {
+	blackoutId: number
+	title: string
+	resourceIds: number[]
+	start: string
+	end: string
+}
+
+export interface BlackoutConflict {
+	reservationId: number
+	seriesId: number
+	title: string
+	owner: string
+	start: string
+	end: string
+	resourceIds: number[]
+}
+
+export interface BlackoutResult {
+	blackout: Blackout
+	cancelled: BlackoutConflict[]
+	kept: BlackoutConflict[]
+}
+
+export interface BlackoutInput {
+	resourceIds: number[]
+	title: string
+	start: string
+	end: string
+	recurrence: RecurrenceInput | null
+}
+
+export type QuotaUnit = 'hours' | 'reservations'
+export type QuotaPeriod = 'day' | 'week' | 'month' | 'year'
+
+export interface Quota {
+	id: number
+	unit: QuotaUnit
+	/** hours or reservations per period */
+	amount: number
+	period: QuotaPeriod
+	/** Nextcloud group the quota applies to; everybody if null */
+	groupId: string | null
+	/** only bookings in this schedule count */
+	scheduleId: number | null
+	/** only bookings of this resource count */
+	resourceId: number | null
+}
+
+export type QuotaInput = Omit<Quota, 'id'>

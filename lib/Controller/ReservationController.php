@@ -18,10 +18,12 @@ use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\RuleViolationException;
 use OCA\Interspace\Exception\ValidationException;
 use OCA\Interspace\ResponseDefinitions;
+use OCA\Interspace\Service\CheckInService;
 use OCA\Interspace\Service\Input\InputReader;
 use OCA\Interspace\Service\Input\ReservationInput;
 use OCA\Interspace\Service\OccupancyEntry;
 use OCA\Interspace\Service\ReservationService;
+use OCA\Interspace\Service\SelectedReservation;
 use OCA\Interspace\Service\SeriesSnapshot;
 use OCA\Interspace\Service\UserContext;
 use OCP\AppFramework\Http;
@@ -30,6 +32,7 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
+use OCP\IUser;
 
 /**
  * Reservations: occupancy of resources, details, booking, changing and cancelling.
@@ -49,6 +52,7 @@ final class ReservationController extends OCSController {
 		private readonly ReservationService $service,
 		private readonly ReservationSerializer $serializer,
 		private readonly UserContext $userContext,
+		private readonly CheckInService $checkIns,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -109,7 +113,7 @@ final class ReservationController extends OCSController {
 			if (!$this->service->canSeeDetails($user, $selected->snapshot)) {
 				throw NotFoundException::entity('Reservation', $id);
 			}
-			return new DataResponse($this->serializer->reservation($selected->reservation, $selected->snapshot, $this->service->canManage($user, $selected->snapshot)));
+			return new DataResponse($this->detailed($user, $selected));
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (NotFoundException $e) {
@@ -129,6 +133,9 @@ final class ReservationController extends OCSController {
 	 * @param list<string> $participants Nextcloud user ids taking part
 	 * @param list<string> $invitees Nextcloud user ids to invite
 	 * @param list<array{email: string, name?: string|null}> $guests External guests
+	 * @param list<array{id: int, quantity: int}> $accessories Accessories to book for every occurrence
+	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID; null keeps the stored ones
+	 * @param array{beforeStart?: int|null, beforeEnd?: int|null}|null $reminders Minutes before start and end to remind everybody involved; leave out to keep the stored ones
 	 * @return DataResponse<Http::STATUS_CREATED, InterspaceReservation, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_CONFLICT, InterspaceError, array{}>
 	 *
 	 * 201: Reservation created; status "pending" if a resource needs approval
@@ -148,6 +155,9 @@ final class ReservationController extends OCSController {
 		array $participants = [],
 		array $invitees = [],
 		array $guests = [],
+		array $accessories = [],
+		?array $attributes = null,
+		?array $reminders = null,
 	): DataResponse {
 		try {
 			$user = $this->userContext->user();
@@ -155,9 +165,10 @@ final class ReservationController extends OCSController {
 				'resourceIds' => $resourceIds, 'title' => $title, 'start' => $start, 'end' => $end,
 				'description' => $description, 'recurrence' => $recurrence,
 				'participants' => $participants, 'invitees' => $invitees, 'guests' => $guests,
+				'accessories' => $accessories, 'attributes' => $attributes, 'reminders' => $reminders,
 			]);
 			$snapshot = $this->service->create($user, $input);
-			return new DataResponse($this->serializer->reservation($snapshot->reservations[0], $snapshot, true), Http::STATUS_CREATED);
+			return new DataResponse($this->serializer->reservation($snapshot->reservations[0], $snapshot, true, $this->service->attributesFor($user, $snapshot)), Http::STATUS_CREATED);
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (ValidationException $e) {
@@ -181,6 +192,9 @@ final class ReservationController extends OCSController {
 	 * @param list<string> $participants Nextcloud user ids taking part
 	 * @param list<string> $invitees Nextcloud user ids to invite
 	 * @param list<array{email: string, name?: string|null}> $guests External guests
+	 * @param list<array{id: int, quantity: int}> $accessories Accessories to book for every occurrence
+	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID; null keeps the stored ones
+	 * @param array{beforeStart?: int|null, beforeEnd?: int|null}|null $reminders Minutes before start and end to remind everybody involved; leave out to keep the stored ones
 	 * @return DataResponse<Http::STATUS_OK, InterspaceReservation, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
 	 *
 	 * 200: Reservation changed; returns the resulting series
@@ -203,6 +217,9 @@ final class ReservationController extends OCSController {
 		array $participants = [],
 		array $invitees = [],
 		array $guests = [],
+		array $accessories = [],
+		?array $attributes = null,
+		?array $reminders = null,
 	): DataResponse {
 		try {
 			$user = $this->userContext->user();
@@ -211,9 +228,10 @@ final class ReservationController extends OCSController {
 				'resourceIds' => $resourceIds, 'title' => $title, 'start' => $start, 'end' => $end,
 				'description' => $description, 'recurrence' => $recurrence,
 				'participants' => $participants, 'invitees' => $invitees, 'guests' => $guests,
+				'accessories' => $accessories, 'attributes' => $attributes, 'reminders' => $reminders,
 			]);
 			$snapshot = $this->service->update($user, $id, $changeScope, $input);
-			return new DataResponse($this->serializer->reservation($snapshot->reservations[0], $snapshot, true));
+			return new DataResponse($this->serializer->reservation($snapshot->reservations[0], $snapshot, true, $this->service->attributesFor($user, $snapshot)));
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (NotFoundException $e) {
@@ -264,13 +282,81 @@ final class ReservationController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/v1/reservations/pending')]
 	public function pending(): DataResponse {
 		try {
+			$user = $this->userContext->user();
 			return new DataResponse(array_values(array_filter(array_map(
-				fn (SeriesSnapshot $snapshot): ?array => isset($snapshot->reservations[0]) ? $this->serializer->reservation($snapshot->reservations[0], $snapshot, true) : null,
-				$this->service->pendingFor($this->userContext->user()),
+				fn (SeriesSnapshot $snapshot): ?array => isset($snapshot->reservations[0]) ? $this->serializer->reservation($snapshot->reservations[0], $snapshot, true, $this->service->attributesFor($user, $snapshot)) : null,
+				$this->service->pendingFor($user),
 			))));
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		}
+	}
+
+	/**
+	 * Check in to an occurrence
+	 *
+	 * Possible from 15 minutes before the start until the end, on resources that require check-in.
+	 *
+	 * @param int $id ID of the occurrence
+	 * @return DataResponse<Http::STATUS_OK, InterspaceReservation, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
+	 *
+	 * 200: Checked in
+	 * 403: Not involved in the reservation
+	 * 404: Reservation not found
+	 * 409: No check-in required, not possible at this time, or already checked in
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/reservations/{id}/check-in', requirements: ['id' => '\d+'])]
+	public function checkIn(int $id): DataResponse {
+		try {
+			$user = $this->userContext->user();
+			return new DataResponse($this->detailed($user, $this->checkIns->checkIn($user, $id)));
+		} catch (ForbiddenException $e) {
+			return $this->forbidden($e);
+		} catch (NotFoundException $e) {
+			return $this->notFound($e);
+		} catch (ConflictException $e) {
+			return $this->conflict($e);
+		}
+	}
+
+	/**
+	 * Check out of an occurrence early, which frees the rest of its time
+	 *
+	 * @param int $id ID of the occurrence
+	 * @return DataResponse<Http::STATUS_OK, InterspaceReservation, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
+	 *
+	 * 200: Checked out
+	 * 403: Not involved in the reservation
+	 * 404: Reservation not found
+	 * 409: Not checked in, already checked out or already over
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/reservations/{id}/check-out', requirements: ['id' => '\d+'])]
+	public function checkOut(int $id): DataResponse {
+		try {
+			$user = $this->userContext->user();
+			return new DataResponse($this->detailed($user, $this->checkIns->checkOut($user, $id)));
+		} catch (ForbiddenException $e) {
+			return $this->forbidden($e);
+		} catch (NotFoundException $e) {
+			return $this->notFound($e);
+		} catch (ConflictException $e) {
+			return $this->conflict($e);
+		}
+	}
+
+	/**
+	 * @return InterspaceReservation
+	 */
+	private function detailed(IUser $user, SelectedReservation $selected): array {
+		return $this->serializer->reservation(
+			$selected->reservation,
+			$selected->snapshot,
+			$this->service->canManage($user, $selected->snapshot),
+			$this->service->attributesFor($user, $selected->snapshot),
+			$this->checkIns->state($user, $selected->reservation, $selected->snapshot),
+		);
 	}
 
 	/**
@@ -333,7 +419,7 @@ final class ReservationController extends OCSController {
 	private function decided(int $reservationId, SeriesSnapshot $snapshot): array {
 		foreach ($snapshot->reservations as $reservation) {
 			if ($reservation->getId() === $reservationId) {
-				return $this->serializer->reservation($reservation, $snapshot, true);
+				return $this->serializer->reservation($reservation, $snapshot, true, $this->service->attributesFor($this->userContext->user(), $snapshot));
 			}
 		}
 		throw NotFoundException::entity('Reservation', $reservationId);

@@ -14,6 +14,7 @@ use OCA\Interspace\Domain\Recurrence\RecurrenceRule;
 use OCA\Interspace\Domain\Recurrence\RecurrenceType;
 use OCA\Interspace\Exception\ValidationError;
 use OCA\Interspace\Exception\ValidationException;
+use OCA\Interspace\Service\Input\AccessoryQuantity;
 use OCA\Interspace\Service\Input\GuestInput;
 use OCA\Interspace\Service\Input\InputReader;
 use OCA\Interspace\Service\Input\ReservationInput;
@@ -24,6 +25,7 @@ use PHPUnit\Framework\TestCase;
 
 #[CoversClass(ReservationInput::class)]
 #[CoversClass(GuestInput::class)]
+#[CoversClass(AccessoryQuantity::class)]
 #[CoversClass(InputReader::class)]
 #[UsesClass(RecurrenceRule::class)]
 #[UsesClass(IsoWeekday::class)]
@@ -44,6 +46,8 @@ final class ReservationInputTest extends TestCase {
 			'participants' => [' bob '],
 			'invitees' => ['carol'],
 			'guests' => [['email' => 'Guest@Example.com', 'name' => 'Guest']],
+			'accessories' => [['id' => 4, 'quantity' => 2]],
+			'attributes' => [3 => 'AB-123'],
 		]);
 
 		self::assertSame([3, 1], $input->resourceIds);
@@ -55,6 +59,24 @@ final class ReservationInputTest extends TestCase {
 		self::assertSame(3, $input->participantCount());
 		self::assertNull($input->withoutRecurrence()->recurrence);
 		self::assertSame($input->title, $input->withoutRecurrence()->title);
+		self::assertEquals([new AccessoryQuantity(4, 2)], $input->accessories);
+		self::assertSame([4 => 2], $input->accessoryQuantities());
+		self::assertSame([4 => 2], $input->withoutRecurrence()->accessoryQuantities());
+		self::assertSame([3 => 'AB-123'], $input->attributes);
+		self::assertSame([3 => 'AB-123'], $input->withoutRecurrence()->attributes);
+		self::assertSame([3 => 'AB-123'], $input->withAccessories([])->attributes);
+		self::assertNull(ReservationInput::fromArray(self::VALID)->attributes);
+	}
+
+	public function testAccessoriesCanBeReplaced(): void {
+		$input = ReservationInput::fromArray(self::VALID + ['recurrence' => ['type' => 'daily', 'count' => 2]]);
+
+		$changed = $input->withAccessories([new AccessoryQuantity(3, 1)]);
+
+		self::assertSame([], $input->accessoryQuantities());
+		self::assertSame([3 => 1], $changed->accessoryQuantities());
+		self::assertSame($input->recurrence, $changed->recurrence);
+		self::assertSame($input->resourceIds, $changed->resourceIds);
 	}
 
 	public function testUtcDesignatorIsAccepted(): void {
@@ -75,6 +97,11 @@ final class ReservationInputTest extends TestCase {
 		yield 'recurrence not an object' => [['recurrence' => 'weekly'] + self::VALID, [['recurrence', 'invalid_type']]];
 		yield 'participant twice' => [['participants' => ['bob'], 'invitees' => ['bob']] + self::VALID, [['invitees.0', ReservationInput::CODE_DUPLICATE]]];
 		yield 'empty participant' => [['participants' => ['']] + self::VALID, [['participants.0', 'invalid_type']]];
+		yield 'invalid accessories' => [
+			['accessories' => [['id' => 4, 'quantity' => 0], ['quantity' => 1], ['id' => 5, 'quantity' => 1], ['id' => 5, 'quantity' => 2]]] + self::VALID,
+			[['accessories.0.quantity', 'out_of_range'], ['accessories.1.id', 'required'], ['accessories.3.id', ReservationInput::CODE_DUPLICATE]],
+		];
+		yield 'attributes not an object' => [['attributes' => 'x'] + self::VALID, [['attributes', 'invalid_type']]];
 		yield 'invalid guest' => [['guests' => [['email' => 'not-an-email'], ['name' => 'No mail']]] + self::VALID, [['guests.0.email', ReservationInput::CODE_INVALID_EMAIL], ['guests.1.email', 'required']]];
 	}
 

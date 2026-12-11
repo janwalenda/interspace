@@ -25,4 +25,15 @@ final class Table {
 	public const SERIES_RESOURCES = 'interspace_series_resources';
 	public const PARTICIPANTS = 'interspace_participants';
 	public const CALENDAR_TOKENS = 'interspace_cal_tokens';
+	public const CALENDAR_LINKS = 'interspace_cal_links';
+	public const BLACKOUTS = 'interspace_blackouts';
+	public const BLACKOUT_TIMES = 'interspace_blackout_times';
+	public const ACCESSORIES = 'interspace_accessories';
+	public const RESOURCE_ACCESSORIES = 'interspace_res_accessories';
+	public const SERIES_ACCESSORIES = 'interspace_ser_accessories';
+	public const ATTRIBUTES = 'interspace_attributes';
+	public const ATTRIBUTE_VALUES = 'interspace_attr_values';
+	public const QUOTAS = 'interspace_quotas';
+	public const REMINDERS_SENT = 'interspace_reminders_sent';
+	public const WAITLIST = 'interspace_waitlist';
 }

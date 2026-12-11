@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { AdminGroups, AdminScope, ApiErrorBody, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion } from './types.ts'
+import type { Accessory, AccessoryInput, AdminGroups, AdminScope, ApiErrorBody, Attribute, AttributeInput, AttributeValues, Blackout, BlackoutConflict, BlackoutConflictMode, BlackoutInput, BlackoutPeriod, BlackoutResult, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Quota, QuotaInput, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion, WaitlistEntry } from './types.ts'
 
 import axios, { isAxiosError } from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
@@ -88,6 +88,11 @@ export const api = {
 	createReservation: (input: ReservationInput) => request<Reservation>('post', '/reservations', { data: input }),
 	updateReservation: (id: number, scope: ChangeScope, input: ReservationInput) => request<Reservation>('put', `/reservations/${id}`, { data: { ...input, scope } }),
 	deleteReservation: (id: number, scope: ChangeScope) => request<void>('delete', `/reservations/${id}`, { params: { scope } }),
+	checkIn: (id: number) => request<Reservation>('post', `/reservations/${id}/check-in`),
+	checkOut: (id: number) => request<Reservation>('post', `/reservations/${id}/check-out`),
+	waitlist: () => request<WaitlistEntry[]>('get', '/waitlist'),
+	joinWaitlist: (resourceId: number, start: string, end: string) => request<WaitlistEntry>('post', '/waitlist', { data: { resourceId, start, end } }),
+	leaveWaitlist: (id: number) => request<void>('delete', `/waitlist/${id}`),
 	approveReservation: (id: number) => request<Reservation>('post', `/reservations/${id}/approve`),
 	rejectReservation: (id: number, reason: string | null) => request<Reservation>('post', `/reservations/${id}/reject`, { data: { reason } }),
 	searchUsers: (search: string) => autocomplete(search, SHARE_TYPE_USER),
@@ -103,8 +108,8 @@ export const api = {
 	permissions: (resourceId: number) => request<Permission[]>('get', `/resources/${resourceId}/permissions`),
 	setPermissions: (resourceId: number, permissions: Permission[]) => request<Permission[]>('put', `/resources/${resourceId}/permissions`, { data: { permissions } }),
 	resourceTypes: () => request<ResourceType[]>('get', '/resource-types'),
-	createResourceType: (name: string, description: string | null) => request<ResourceType>('post', '/resource-types', { data: { name, description } }),
-	updateResourceType: (id: number, name: string, description: string | null) => request<ResourceType>('put', `/resource-types/${id}`, { data: { name, description } }),
+	createResourceType: (name: string, description: string | null, attributes: AttributeValues = {}) => request<ResourceType>('post', '/resource-types', { data: { name, description, attributes } }),
+	updateResourceType: (id: number, name: string, description: string | null, attributes: AttributeValues = {}) => request<ResourceType>('put', `/resource-types/${id}`, { data: { name, description, attributes } }),
 	deleteResourceType: (id: number) => request<void>('delete', `/resource-types/${id}`),
 	resourceGroups: () => request<ResourceGroup[]>('get', '/resource-groups'),
 	createResourceGroup: (name: string, parentId: number | null) => request<ResourceGroup>('post', '/resource-groups', { data: { name, parentId } }),
@@ -112,6 +117,24 @@ export const api = {
 	deleteResourceGroup: (id: number) => request<void>('delete', `/resource-groups/${id}`),
 	adminGroups: (scope: AdminScope, scopeId: number | null = null) => request<AdminGroups>('get', `/admins/${scope}`, { params: scopeId === null ? {} : { scopeId } }),
 	setAdminGroups: (scope: AdminScope, scopeId: number | null, groups: string[]) => request<AdminGroups>('put', `/admins/${scope}`, { data: scopeId === null ? { groups } : { groups, scopeId } }),
+	quotas: () => request<Quota[]>('get', '/quotas'),
+	createQuota: (input: QuotaInput) => request<Quota>('post', '/quotas', { data: input }),
+	updateQuota: (id: number, input: QuotaInput) => request<Quota>('put', `/quotas/${id}`, { data: input }),
+	deleteQuota: (id: number) => request<void>('delete', `/quotas/${id}`),
+	blackouts: () => request<Blackout[]>('get', '/blackouts'),
+	blackoutPeriods: (resourceIds: number[], start: string, end: string) => request<BlackoutPeriod[]>('get', '/blackouts/periods', { params: { resourceIds, start, end } }),
+	blackoutConflicts: (input: BlackoutInput) => request<BlackoutConflict[]>('post', '/blackouts/conflicts', { data: input }),
+	createBlackout: (input: BlackoutInput, conflicts: BlackoutConflictMode) => request<BlackoutResult>('post', '/blackouts', { data: { ...input, conflicts } }),
+	updateBlackout: (id: number, input: BlackoutInput, conflicts: BlackoutConflictMode) => request<BlackoutResult>('put', `/blackouts/${id}`, { data: { ...input, conflicts } }),
+	deleteBlackout: (id: number) => request<void>('delete', `/blackouts/${id}`),
+	accessories: () => request<Accessory[]>('get', '/accessories'),
+	createAccessory: (input: AccessoryInput) => request<Accessory>('post', '/accessories', { data: input }),
+	updateAccessory: (id: number, input: AccessoryInput) => request<Accessory>('put', `/accessories/${id}`, { data: input }),
+	deleteAccessory: (id: number) => request<void>('delete', `/accessories/${id}`),
+	attributes: () => request<Attribute[]>('get', '/attributes'),
+	createAttribute: (input: AttributeInput) => request<Attribute>('post', '/attributes', { data: input }),
+	updateAttribute: (id: number, input: AttributeInput) => request<Attribute>('put', `/attributes/${id}`, { data: input }),
+	deleteAttribute: (id: number) => request<void>('delete', `/attributes/${id}`),
 	settings: () => request<Settings>('get', '/settings'),
 	updateSettings: (settings: Settings) => request<Settings>('put', '/settings', { data: settings }),
 }

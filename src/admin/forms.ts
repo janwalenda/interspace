@@ -106,8 +106,11 @@ export function newResource(scheduleId: number): ResourceInput {
 		maxParticipants: null,
 		allowMultiDay: false,
 		requiresApproval: false,
+		requiresCheckIn: false,
+		autoReleaseAfter: null,
 		color: null,
 		sortOrder: null,
+		attributes: {},
 	}
 }
 
@@ -119,7 +122,7 @@ export function newResource(scheduleId: number): ResourceInput {
 export function resourceInputOf(resource: Resource): ResourceInput {
 	const { id, access, isAdmin, ...input } = resource
 	void [id, access, isAdmin]
-	return { ...input }
+	return { ...input, attributes: { ...input.attributes } }
 }
 
 /**
@@ -143,5 +146,6 @@ export function cleanResource(input: ResourceInput): ResourceInput {
 		bufferTime: number(input.bufferTime),
 		maxParticipants: number(input.maxParticipants),
 		sortOrder: number(input.sortOrder),
+		autoReleaseAfter: input.requiresCheckIn ? number(input.autoReleaseAfter) : null,
 	}
 }

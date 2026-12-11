@@ -21,6 +21,18 @@ describe('server messages', () => {
 	it('explains field errors by their code', () => {
 		expect(errorText({ field: 'title', code: 'required', message: 'A non-empty text is required' })).toBe('This field is required')
 		expect(errorText({ field: 'slots', code: 'overlapping_slots', message: 'x' })).toBe('Time slots must not overlap')
+		expect(errorText({ field: 'options.1', code: 'duplicate', message: 'x' })).toBe('This option is listed more than once')
+		expect(errorText({ field: 'invitees.0', code: 'duplicate', message: 'x' })).toBe('This person is listed more than once')
+		for (const [code, text] of [
+			['pattern_mismatch', 'This value does not have the expected format'],
+			['invalid_date', 'Enter a valid date'],
+			['line_break', 'Enter a single line'],
+			['options_required', 'Enter at least one option'],
+			['immutable', 'This cannot be changed anymore'],
+			['unknown_attribute', 'This entry does not exist anymore'],
+		]) {
+			expect(errorText({ field: 'attributes.1', code: code ?? '', message: 'x' })).toBe(text)
+		}
 		expect(errorText({ field: 'guests.0', code: 'unknown_principal', message: 'x' })).toBe('This user or group does not exist')
 		expect(errorText({ field: 'x', code: 'something_new', message: 'Server text' })).toBe('Server text')
 	})
@@ -60,6 +72,19 @@ describe('server messages', () => {
 			.toBe('Room A allows at most 1 participant')
 		expect(violationText(violation({ code: 'not_permitted', resourceId: 99 }), resources, 'Europe/Berlin')).toBe('You may not book The resource')
 		expect(violationText(violation({ code: 'something_new' }), resources, 'Europe/Berlin')).toBe('English')
+		expect(violationText(violation({ code: 'blackout', parameters: { title: 'Maintenance' } }), resources, 'Europe/Berlin')).toBe('Room A is not available: Maintenance')
+		expect(violationText(violation({ code: 'accessory_unavailable', resourceId: null, parameters: { accessory: 'Projector', quantity: 2 } }), resources, 'Europe/Berlin'))
+			.toBe('Only 2 × Projector are available at this time')
+		expect(violationText(violation({ code: 'accessory_unavailable', resourceId: null, parameters: { accessory: 'Projector', quantity: 1 } }), resources, 'Europe/Berlin'))
+			.toBe('Only 1 × Projector is available at this time')
+		expect(violationText(violation({ code: 'accessory_unavailable', resourceId: null, parameters: { accessory: 'Projector', quantity: 0 } }), resources, 'Europe/Berlin'))
+			.toBe('Projector is fully booked at this time')
+		expect(violationText(violation({ code: 'accessory_too_few', parameters: { accessory: 'Cable', quantity: 1 } }), resources, 'Europe/Berlin'))
+			.toBe('Room A needs at least 1 × Cable')
+		expect(violationText(violation({ code: 'accessory_too_many', parameters: { accessory: 'Cable', quantity: 3 } }), resources, 'Europe/Berlin'))
+			.toBe('Room A allows at most 3 × Cable')
+		expect(violationText(violation({ code: 'accessory_not_offered', resourceId: null, parameters: { accessory: 'Cable' } }), resources, 'Europe/Berlin'))
+			.toBe('Cable cannot be booked with these resources')
 
 		const dated = violationText(violation({ code: 'in_past', start: '2027-01-11T09:00:00+00:00' }), resources, 'Europe/Berlin')
 		expect(dated).toMatch(/^The reservation starts in the past \(on .*2027.*10:00.*\)$/)
@@ -67,6 +92,7 @@ describe('server messages', () => {
 
 	it.each([
 		['conflict', 'Room A is already booked at this time'],
+		['blackout', 'Room A is not available: '],
 		['multi_day_not_allowed', 'Room A cannot be booked across several days'],
 		['resource_unavailable', 'Room A cannot be booked at the moment'],
 		['slot_not_bookable', 'Room A cannot be booked during this time'],
@@ -76,6 +102,19 @@ describe('server messages', () => {
 		['notice_too_long', 'Room A can be booked at most 0 minutes in advance'],
 	])('knows the rule %s', (code, text) => {
 		expect(violationText(violation({ code }), [resource()], 'UTC')).toBe(text)
+	})
+
+	it.each([
+		['hours', 'day', 1, 'You can book at most 1 hour per day'],
+		['hours', 'week', 8, 'You can book at most 8 hours per week'],
+		['hours', 'month', 20, 'You can book at most 20 hours per month'],
+		['hours', 'year', 100, 'You can book at most 100 hours per year'],
+		['reservations', 'day', 1, 'You can make at most 1 reservation per day'],
+		['reservations', 'week', 3, 'You can make at most 3 reservations per week'],
+		['reservations', 'month', 5, 'You can make at most 5 reservations per month'],
+		['reservations', 'year', 9, 'You can make at most 9 reservations per year'],
+	])('explains the quota of %s per %s', (unit, period, amount, text) => {
+		expect(violationText(violation({ code: 'quota_exceeded', parameters: { quotaId: 1, amount, unit, period } }), [resource()], 'UTC')).toBe(text)
 	})
 
 	it('explains failed requests', () => {

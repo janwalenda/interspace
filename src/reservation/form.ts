@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { ApiErrorBody, Guest, RecurrenceInput, RecurrenceType, Reservation, ReservationInput } from '../api/types.ts'
+import type { Accessory, ApiErrorBody, Attribute, AttributeValues, Guest, RecurrenceInput, RecurrenceType, Reminders, Reservation, ReservationInput } from '../api/types.ts'
 
 import { errorText } from '../api/messages.ts'
+import { attributeInput } from '../attributes.ts'
 import { addDays, wallTime, zonedIso } from '../utils/dates.ts'
+import { bookedAccessories } from './accessories.ts'
 
 export type RepeatType = 'none' | Exclude<RecurrenceType, 'custom'>
 export type RepeatEnd = 'count' | 'until'
@@ -41,6 +43,10 @@ export interface ReservationForm {
 	participants: string[]
 	invitees: string[]
 	guests: Guest[]
+	/** quantities keyed by accessory ID */
+	accessories: Record<number, number>
+	attributes: AttributeValues
+	reminders: Reminders
 }
 
 /**
@@ -82,6 +88,9 @@ export function newForm(resourceId: number, start: string, end: string, timeZone
 		participants: [],
 		invitees: [],
 		guests: [],
+		accessories: {},
+		attributes: {},
+		reminders: { beforeStart: null, beforeEnd: null },
 	}
 }
 
@@ -103,6 +112,9 @@ export function formOf(reservation: Reservation, timeZone: string): ReservationF
 		participants: [...reservation.participants],
 		invitees: [...reservation.invitees],
 		guests: reservation.guests.map((guest) => ({ ...guest })),
+		accessories: Object.fromEntries(reservation.accessories.map((booked) => [booked.id, booked.quantity])),
+		attributes: { ...reservation.attributes },
+		reminders: { ...reservation.reminders },
 	}
 }
 
@@ -112,7 +124,7 @@ export function formOf(reservation: Reservation, timeZone: string): ReservationF
  * @param recurrence the rule as returned by the API
  * @param start wall-clock start of the occurrence
  */
-function repeatOf(recurrence: Record<string, unknown> | null, start: string): RepeatForm {
+export function repeatOf(recurrence: Record<string, unknown> | null, start: string): RepeatForm {
 	const repeat = defaultRepeat(start)
 	const type = recurrence?.type
 	if (typeof type !== 'string' || !isRepeatType(type) || type === 'none') {
@@ -146,7 +158,7 @@ function isRepeatType(value: string): value is RepeatType {
  *
  * @param repeat the repetition part of the form
  */
-function recurrenceOf(repeat: RepeatForm): RecurrenceInput | null {
+export function recurrenceOf(repeat: RepeatForm): RecurrenceInput | null {
 	if (repeat.type === 'none') {
 		return null
 	}
@@ -165,10 +177,14 @@ function recurrenceOf(repeat: RepeatForm): RecurrenceInput | null {
 /**
  * The API request body of a form.
  *
+ * Accessories that do not go with the selected resources are left out.
+ *
  * @param form the dialog's state
  * @param timeZone the schedule's time zone
+ * @param accessories all accessories
+ * @param attributes the reservation attributes shown in the form
  */
-export function toInput(form: ReservationForm, timeZone: string): ReservationInput {
+export function toInput(form: ReservationForm, timeZone: string, accessories: Accessory[] = [], attributes: Attribute[] = []): ReservationInput {
 	const description = form.description.trim()
 	return {
 		resourceIds: [...form.resourceIds],
@@ -180,6 +196,9 @@ export function toInput(form: ReservationForm, timeZone: string): ReservationInp
 		participants: [...form.participants],
 		invitees: [...form.invitees],
 		guests: form.guests.map((guest) => ({ ...guest })),
+		accessories: bookedAccessories(form.accessories, accessories, form.resourceIds),
+		attributes: attributeInput(form.attributes, attributes),
+		reminders: { ...form.reminders },
 	}
 }
 
