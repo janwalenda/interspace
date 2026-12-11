@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Accessory, AccessoryInput, AdminGroups, AdminScope, ApiErrorBody, Attribute, AttributeInput, AttributeValues, Blackout, BlackoutConflict, BlackoutConflictMode, BlackoutInput, BlackoutPeriod, BlackoutResult, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Quota, QuotaInput, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion } from './types.ts'
+import type { Accessory, AccessoryInput, AdminGroups, AdminScope, ApiErrorBody, Attribute, AttributeInput, AttributeValues, Blackout, BlackoutConflict, BlackoutConflictMode, BlackoutInput, BlackoutPeriod, BlackoutResult, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Quota, QuotaInput, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion, WaitlistEntry } from './types.ts'
 
 import axios, { isAxiosError } from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
@@ -90,6 +90,9 @@ export const api = {
 	deleteReservation: (id: number, scope: ChangeScope) => request<void>('delete', `/reservations/${id}`, { params: { scope } }),
 	checkIn: (id: number) => request<Reservation>('post', `/reservations/${id}/check-in`),
 	checkOut: (id: number) => request<Reservation>('post', `/reservations/${id}/check-out`),
+	waitlist: () => request<WaitlistEntry[]>('get', '/waitlist'),
+	joinWaitlist: (resourceId: number, start: string, end: string) => request<WaitlistEntry>('post', '/waitlist', { data: { resourceId, start, end } }),
+	leaveWaitlist: (id: number) => request<void>('delete', `/waitlist/${id}`),
 	approveReservation: (id: number) => request<Reservation>('post', `/reservations/${id}/approve`),
 	rejectReservation: (id: number, reason: string | null) => request<Reservation>('post', `/reservations/${id}/reject`, { data: { reason } }),
 	searchUsers: (search: string) => autocomplete(search, SHARE_TYPE_USER),

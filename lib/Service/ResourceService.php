@@ -20,6 +20,7 @@ use OCA\Interspace\Db\ResourceGroupMapper;
 use OCA\Interspace\Db\ResourceTypeMapper;
 use OCA\Interspace\Db\ScheduleMapper;
 use OCA\Interspace\Db\SeriesResourceMapper;
+use OCA\Interspace\Db\WaitlistRequestMapper;
 use OCA\Interspace\Domain\Enum\AdminScope;
 use OCA\Interspace\Domain\Enum\AttributeEntity;
 use OCA\Interspace\Domain\Enum\PrincipalType;
@@ -63,6 +64,7 @@ final class ResourceService {
 		private readonly BlackoutService $blackouts,
 		private readonly ResourceAccessoryMapper $accessoryBindings,
 		private readonly AttributeService $attributes,
+		private readonly WaitlistRequestMapper $waitlist,
 		private readonly ITimeFactory $time,
 		private readonly IDBConnection $db,
 	) {
@@ -144,6 +146,7 @@ final class ResourceService {
 			$this->quotas->deleteByResource($resource->getId());
 			$this->accessoryBindings->deleteByResource($resource->getId());
 			$this->attributes->forget(AttributeEntity::Resource, $resource->getId());
+			$this->waitlist->deleteByResource($resource->getId());
 			$this->resources->delete($resource);
 		}, $this->db);
 		$this->rooms->refresh();

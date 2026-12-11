@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import type { Accessory, Attribute, ChangeScope, Occupancy, Reservation, Resource } from '../api/types.ts'
 
-import { mdiCalendarExport, mdiCheck, mdiClose, mdiDelete, mdiLogin, mdiLogout, mdiPencil } from '@mdi/js'
+import { mdiBellRingOutline, mdiCalendarExport, mdiCheck, mdiClose, mdiDelete, mdiLogin, mdiLogout, mdiPencil } from '@mdi/js'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
@@ -26,6 +26,7 @@ import { attributeText } from '../attributes.ts'
 import { accessorySummary } from '../reservation/accessories.ts'
 import { checkInSummary } from '../reservation/checkIn.ts'
 import { reminderSummary } from '../reservation/reminders.ts'
+import { joinWaitlist, waitableResourceIds } from '../reservation/waitlist.ts'
 import { formatDateTimeRange } from '../utils/dates.ts'
 
 const props = defineProps<{
@@ -52,6 +53,7 @@ const confirmingDelete = ref(false)
 const deleteScope = ref<ChangeScope>('this')
 const rejecting = ref(false)
 const rejectReason = ref('')
+const waiting = ref(false)
 
 const canSeeDetails = computed(() => props.occupancy.title !== null)
 const title = computed(() => details.value?.title ?? props.occupancy.title ?? t('interspace', 'Reserved'))
@@ -70,6 +72,10 @@ const attributeRows = computed(() => (props.attributes ?? [])
 	.map((attribute) => ({ id: attribute.id, label: attribute.label, text: attributeText(attribute, details.value?.attributes[attribute.id]) }))
 	.filter((row) => row.text !== null))
 const statusText = computed(() => props.occupancy.status === 'pending' ? t('interspace', 'Pending approval') : t('interspace', 'Confirmed'))
+// Somebody else's reservation that has not started: the user can wait for it on resources they may book.
+const waitableIds = computed(() => props.occupancy.isOwner || details.value?.canEdit === true || new Date(props.occupancy.start).getTime() <= Date.now()
+	? []
+	: waitableResourceIds(props.occupancy.resourceIds, props.resources))
 const canDecide = computed(() => details.value?.status === 'pending'
 	&& props.resources.some((resource) => resource.isAdmin && props.occupancy.resourceIds.includes(resource.id)))
 
@@ -147,10 +153,27 @@ function checkOut(): Promise<void> {
 	return act(() => api.checkOut(props.occupancy.id), t('interspace', 'Checked out, the rest of the time is free again'), t('interspace', 'Could not check out'))
 }
 
+/**
+ * Wait for the time of this reservation and get a mail once it is free.
+ */
+async function wait(): Promise<void> {
+	busy.value = true
+	try {
+		await joinWaitlist(waitableIds.value, props.occupancy.start, props.occupancy.end)
+		waiting.value = true
+		showSuccess(t('interspace', 'You will get a mail once this time is free'))
+	} catch (error) {
+		showError(failureText(error, t('interspace', 'Could not join the waitlist')))
+	} finally {
+		busy.value = false
+	}
+}
+
 const icsUrl = computed(() => generateUrl('/apps/interspace/reservations/{id}.ics', { id: props.occupancy.id }))
 
 watch(() => props.occupancy.id, async () => {
 	details.value = null
+	waiting.value = false
 	if (!canSeeDetails.value) {
 		return
 	}
@@ -180,6 +203,21 @@ watch(() => props.occupancy.id, async () => {
 			</div>
 
 			<NcNoteCard v-if="!canSeeDetails" type="info" :text="t('interspace', 'This time is booked by someone else.')" />
+			<div v-if="waitableIds.length > 0" class="reservation-sidebar__waitlist">
+				<p v-if="waiting">
+					{{ t('interspace', 'You are on the waitlist for this time.') }}
+				</p>
+				<NcButton
+					v-else
+					variant="secondary"
+					:disabled="busy"
+					@click="wait">
+					<template #icon>
+						<NcIconSvgWrapper :path="mdiBellRingOutline" />
+					</template>
+					{{ t('interspace', 'Notify me when it becomes free') }}
+				</NcButton>
+			</div>
 
 			<dl class="reservation-sidebar__facts">
 				<dt>{{ t('interspace', 'Resources') }}</dt>
