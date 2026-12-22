@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
-import type { Permission, Resource, ResourceInput, ResourceStatus } from '../../api/types.ts'
+import type { Admins, Permission, Resource, ResourceInput, ResourceStatus } from '../../api/types.ts'
 
 import { t } from '@nextcloud/l10n'
 import { computed, onMounted, ref } from 'vue'
@@ -16,7 +16,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import AttributeFields from '../AttributeFields.vue'
-import GroupPicker from './GroupPicker.vue'
+import AdminPicker from './AdminPicker.vue'
 import PermissionEditor from './PermissionEditor.vue'
 import { cleanResource, newResource, resourceInputOf } from '../../admin/forms.ts'
 import { api, ApiError } from '../../api/client.ts'
@@ -46,7 +46,7 @@ const emit = defineEmits<{
 const admin = useAdminStore()
 const form = ref<ResourceInput>(props.resource ? resourceInputOf(props.resource) : newResource(props.scheduleId ?? admin.sortedSchedules[0]?.id ?? 0))
 const permissions = ref<Permission[]>([])
-const adminGroups = ref<string[]>([])
+const admins = ref<Admins>({ groups: [], users: [] })
 const errors = ref<Record<string, string>>({})
 const errorsByAttribute = ref<Record<number, string>>({})
 const resourceAttributes = computed(() => attributesFor(admin.attributes, 'resource', true))
@@ -101,9 +101,9 @@ const numberFields = computed<{ field: NumberField, label: string }[]>(() => [
 onMounted(async () => {
 	if (props.resource) {
 		try {
-			const [currentPermissions, currentAdmins] = await Promise.all([api.permissions(props.resource.id), api.adminGroups('resource', props.resource.id)])
+			const [currentPermissions, currentAdmins] = await Promise.all([api.permissions(props.resource.id), api.admins('resource', props.resource.id)])
 			permissions.value = currentPermissions
-			adminGroups.value = currentAdmins.groups
+			admins.value = { groups: currentAdmins.groups, users: currentAdmins.users }
 		} catch {
 			failure.value = t('interspace', 'Could not load who may use this resource')
 		}
@@ -131,8 +131,8 @@ async function save(): Promise<void> {
 		if (props.resource || permissions.value.length > 0) {
 			await admin.savePermissions(saved.id, permissions.value)
 		}
-		if (props.resource || adminGroups.value.length > 0) {
-			await admin.saveAdminGroups('resource', saved.id, adminGroups.value)
+		if (props.resource || admins.value.groups.length > 0 || admins.value.users.length > 0) {
+			await admin.saveAdmins('resource', saved.id, admins.value)
 		}
 		emit('close')
 	} catch (error) {
@@ -261,7 +261,7 @@ async function save(): Promise<void> {
 			<fieldset class="resource-editor__group">
 				<legend>{{ t('interspace', 'Access') }}</legend>
 				<PermissionEditor v-model="permissions" />
-				<GroupPicker v-model="adminGroups" :label="t('interspace', 'Groups that administer this resource and approve its reservations')" />
+				<AdminPicker v-model="admins" :label="t('interspace', 'People and groups who administer this resource and approve its reservations')" />
 			</fieldset>
 		</div>
 

@@ -141,7 +141,7 @@ final class ResourceService {
 		}
 		$this->atomic(function () use ($resource): void {
 			$this->permissions->deleteByResource($resource->getId());
-			$this->access->setAdminGroups(AdminScope::Resource, $resource->getId(), []);
+			$this->access->removeAdmins(AdminScope::Resource, $resource->getId());
 			$this->blackouts->forgetResource($resource->getId());
 			$this->quotas->deleteByResource($resource->getId());
 			$this->accessoryBindings->deleteByResource($resource->getId());

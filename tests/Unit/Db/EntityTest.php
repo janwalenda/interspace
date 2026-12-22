@@ -11,6 +11,7 @@ namespace OCA\Interspace\Tests\Unit\Db;
 
 use OCA\Interspace\Db\Accessory;
 use OCA\Interspace\Db\AdminAssignment;
+use OCA\Interspace\Db\Area;
 use OCA\Interspace\Db\Attribute;
 use OCA\Interspace\Db\AttributeValue;
 use OCA\Interspace\Db\BookableResource;
@@ -45,6 +46,7 @@ use PHPUnit\Framework\TestCase;
  * Database drivers may return every column as string; entities must cast them to their declared types.
  */
 #[CoversClass(Schedule::class)]
+#[CoversClass(Area::class)]
 #[CoversClass(Slot::class)]
 #[CoversClass(ResourceType::class)]
 #[CoversClass(ResourceGroup::class)]
@@ -128,8 +130,11 @@ final class EntityTest extends TestCase {
 		self::assertSame(IsoWeekday::Monday->value, $default->getWeekStart());
 		self::assertSame(Schedule::DEFAULT_DAYS_VISIBLE, $default->getDaysVisible());
 
-		$schedule = Schedule::fromRow(['id' => '3', 'name' => 'Main', 'description' => null, 'timezone' => 'Europe/Berlin', 'week_start' => '7', 'days_visible' => '5', 'created_at' => '100', 'updated_at' => '200']);
+		self::assertNull($default->getAreaId());
+
+		$schedule = Schedule::fromRow(['id' => '3', 'area_id' => '9', 'name' => 'Main', 'description' => null, 'timezone' => 'Europe/Berlin', 'week_start' => '7', 'days_visible' => '5', 'created_at' => '100', 'updated_at' => '200']);
 		self::assertSame(3, $schedule->getId());
+		self::assertSame(9, $schedule->getAreaId());
 		self::assertSame('Main', $schedule->getName());
 		self::assertNull($schedule->getDescription());
 		self::assertSame('Europe/Berlin', $schedule->getTimezone());
@@ -137,6 +142,21 @@ final class EntityTest extends TestCase {
 		self::assertSame(5, $schedule->getDaysVisible());
 		self::assertSame(100, $schedule->getCreatedAt());
 		self::assertSame(200, $schedule->getUpdatedAt());
+	}
+
+	public function testAreaDefaultsAndCasting(): void {
+		$default = new Area();
+		self::assertNull($default->getParentId());
+		self::assertSame(0, $default->getSortOrder());
+
+		$area = Area::fromRow(['id' => '4', 'parent_id' => '2', 'name' => 'District', 'description' => 'North', 'sort_order' => '3', 'created_at' => '100', 'updated_at' => '200']);
+		self::assertSame(4, $area->getId());
+		self::assertSame(2, $area->getParentId());
+		self::assertSame('District', $area->getName());
+		self::assertSame('North', $area->getDescription());
+		self::assertSame(3, $area->getSortOrder());
+		self::assertSame(100, $area->getCreatedAt());
+		self::assertSame(200, $area->getUpdatedAt());
 	}
 
 	public function testSlotWeekdayIsOptional(): void {
@@ -211,12 +231,16 @@ final class EntityTest extends TestCase {
 	}
 
 	public function testAdminAssignmentScope(): void {
-		$assignment = AdminAssignment::fromRow(['id' => '1', 'scope' => '3', 'scope_id' => '7', 'group_id' => 'facility']);
+		$assignment = AdminAssignment::fromRow(['id' => '1', 'scope' => '3', 'scope_id' => '7', 'principal_type' => '2', 'principal_id' => 'facility']);
 		self::assertSame(AdminScope::Resource, $assignment->getAdminScope());
 		self::assertSame(7, $assignment->getScopeId());
+		self::assertSame(PrincipalType::Group, $assignment->getPrincipalTypeEnum());
+		self::assertSame('facility', $assignment->getPrincipalId());
 
-		$assignment->setAdminScope(AdminScope::App);
-		self::assertSame(AdminScope::App->value, $assignment->getScope());
+		$assignment->setAdminScope(AdminScope::Area);
+		$assignment->setPrincipalTypeEnum(PrincipalType::User);
+		self::assertSame(AdminScope::Area->value, $assignment->getScope());
+		self::assertSame(PrincipalType::User->value, $assignment->getPrincipalType());
 	}
 
 	public function testReservationSeriesStatusDefaultsToPending(): void {

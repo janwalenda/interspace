@@ -26,6 +26,7 @@ final readonly class ScheduleInput {
 	public const CODE_UNKNOWN_TIMEZONE = 'unknown_timezone';
 	public const CODE_INVALID_SLOT = 'invalid_slot';
 	public const CODE_OVERLAPPING_SLOTS = 'overlapping_slots';
+	private const MAX_ID = PHP_INT_MAX;
 
 	public function __construct(
 		public string $name,
@@ -34,6 +35,7 @@ final readonly class ScheduleInput {
 		public IsoWeekday $weekStart,
 		public int $daysVisible,
 		public SlotLayout $layout,
+		public ?int $areaId = null,
 	) {
 	}
 
@@ -51,6 +53,7 @@ final readonly class ScheduleInput {
 		}
 		$weekStart = IsoWeekday::from($input->int('weekStart', IsoWeekday::Monday->value, IsoWeekday::Monday->value, IsoWeekday::Sunday->value));
 		$daysVisible = $input->int('daysVisible', self::MAX_DAYS_VISIBLE, 1, self::MAX_DAYS_VISIBLE);
+		$areaId = $input->optionalInt('areaId', 1, self::MAX_ID);
 
 		$slots = [];
 		$slotData = $input->listOfObjects('slots');
@@ -72,7 +75,7 @@ final readonly class ScheduleInput {
 		}
 
 		$input->throwIfInvalid();
-		return new self($name, $description, $timezone, $weekStart, $daysVisible, $layout);
+		return new self($name, $description, $timezone, $weekStart, $daysVisible, $layout, $areaId);
 	}
 
 	private static function readSlot(InputReader $slot, InputReader $parent, string $field): ?SlotDefinition {

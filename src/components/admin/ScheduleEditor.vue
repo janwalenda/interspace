@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script setup lang="ts">
-import type { ScheduleDetails, ScheduleInput, Slot } from '../../api/types.ts'
+import type { Admins, ScheduleDetails, ScheduleInput, Slot } from '../../api/types.ts'
 
 import { mdiDelete, mdiPlus } from '@mdi/js'
 import { getDayNames, t } from '@nextcloud/l10n'
@@ -18,7 +18,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextArea from '@nextcloud/vue/components/NcTextArea'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import NcTimezonePicker from '@nextcloud/vue/components/NcTimezonePicker'
-import GroupPicker from './GroupPicker.vue'
+import AdminPicker from './AdminPicker.vue'
 import { generateSlots, MINUTES_PER_DAY, newSchedule, scheduleInputOf, sortSlots } from '../../admin/forms.ts'
 import { api, ApiError } from '../../api/client.ts'
 import { failureText } from '../../api/messages.ts'
@@ -28,6 +28,8 @@ import { useAdminStore } from '../../stores/admin.ts'
 const props = defineProps<{
 	/** the schedule to change; a new one is created without it */
 	schedule?: ScheduleDetails
+	/** area of a new schedule */
+	areaId?: number | null
 }>()
 
 const emit = defineEmits<{
@@ -41,8 +43,8 @@ const DEFAULT_TO = 18 * MINUTES_PER_HOUR
 const admin = useAdminStore()
 const form = ref<ScheduleInput>(props.schedule
 	? scheduleInputOf(props.schedule)
-	: newSchedule(Intl.DateTimeFormat().resolvedOptions().timeZone))
-const adminGroups = ref<string[]>([])
+	: newSchedule(Intl.DateTimeFormat().resolvedOptions().timeZone, props.areaId ?? null))
+const admins = ref<Admins>({ groups: [], users: [] })
 const generator = ref({ from: DEFAULT_FROM, to: DEFAULT_TO, length: MINUTES_PER_HOUR })
 const errors = ref<Record<string, string>>({})
 const failure = ref('')
@@ -56,6 +58,35 @@ const weekdayOptions = computed(() => {
 	]
 })
 const weekStartOptions = computed(() => weekdayOptions.value.slice(1))
+
+interface AreaOption {
+	id: number | null
+	label: string
+}
+
+/** whether the user may take the schedule out of its current area */
+const canMove = computed(() => admin.maySetUpIn(props.schedule?.areaId ?? props.areaId ?? null))
+const areaOptions = computed<AreaOption[]>(() => {
+	const options: AreaOption[] = admin.areas
+		.filter((area) => area.canEdit)
+		.map((area) => ({ id: area.id, label: area.name }))
+	if (admin.isAppAdmin) {
+		options.unshift({ id: null, label: t('interspace', 'No area') })
+	}
+	const current = form.value.areaId
+	if (!options.some((candidate) => candidate.id === current)) {
+		// Keep showing an area the user cannot choose.
+		const label = current === null ? t('interspace', 'No area') : admin.areas.find((area) => area.id === current)?.name ?? t('interspace', 'Another area')
+		options.push({ id: current, label })
+	}
+	return options
+})
+const area = computed({
+	get: () => areaOptions.value.find((candidate) => candidate.id === form.value.areaId),
+	set: (picked) => {
+		form.value.areaId = picked?.id ?? null
+	},
+})
 const weekStart = computed({
 	get: () => weekStartOptions.value.find((option) => option.id === form.value.weekStart),
 	set: (option) => {
@@ -66,9 +97,10 @@ const weekStart = computed({
 onMounted(async () => {
 	if (props.schedule) {
 		try {
-			adminGroups.value = (await api.adminGroups('schedule', props.schedule.id)).groups
+			const current = await api.admins('schedule', props.schedule.id)
+			admins.value = { groups: current.groups, users: current.users }
 		} catch {
-			adminGroups.value = []
+			admins.value = { groups: [], users: [] }
 		}
 	}
 })
@@ -143,8 +175,8 @@ async function save(): Promise<void> {
 			daysVisible: Number(form.value.daysVisible),
 			slots: sortSlots(form.value.slots),
 		})
-		if (props.schedule || adminGroups.value.length > 0) {
-			await admin.saveAdminGroups('schedule', saved.id, adminGroups.value)
+		if (props.schedule || admins.value.groups.length > 0 || admins.value.users.length > 0) {
+			await admin.saveAdmins('schedule', saved.id, admins.value)
 		}
 		emit('close')
 	} catch (error) {
@@ -180,6 +212,16 @@ async function save(): Promise<void> {
 				:label="t('interspace', 'Description')"
 				resize="vertical"
 				@update:modelValue="(value) => form.description = value" />
+			<NcSelect
+				v-if="admin.areas.length > 0 || form.areaId !== null"
+				v-model="area"
+				:options="areaOptions"
+				:inputLabel="t('interspace', 'Area')"
+				:disabled="!canMove"
+				:clearable="false" />
+			<p v-if="errors.areaId" class="schedule-editor__error">
+				{{ errors.areaId }}
+			</p>
 			<div class="schedule-editor__row">
 				<div>
 					<label class="schedule-editor__label" for="schedule-timezone">{{ t('interspace', 'Time zone') }}</label>
@@ -298,7 +340,7 @@ async function save(): Promise<void> {
 				</NcButton>
 			</fieldset>
 
-			<GroupPicker v-model="adminGroups" :label="t('interspace', 'Groups that administer this schedule and its resources')" />
+			<AdminPicker v-model="admins" :label="t('interspace', 'People and groups who administer this schedule and its resources')" />
 		</div>
 
 		<template #actions>

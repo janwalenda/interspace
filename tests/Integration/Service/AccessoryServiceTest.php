@@ -89,7 +89,7 @@ final class AccessoryServiceTest extends DatabaseTestCase {
 		]));
 		$this->room = $this->fixtures->resource($schedule, 'Board room');
 		$this->lab = $this->fixtures->resource($schedule, 'Lab');
-		Server::get(PermissionService::class)->setAdminGroups(AdminScope::App, null, [self::$testUsers->groupId('managers')]);
+		Server::get(PermissionService::class)->setAdmins(AdminScope::App, null, [self::$testUsers->groupId('managers')]);
 	}
 
 	#[\Override]

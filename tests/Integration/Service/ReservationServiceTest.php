@@ -97,7 +97,7 @@ final class ReservationServiceTest extends DatabaseTestCase {
 		$this->roomA = $this->fixtures->resource($schedule, 'Room A');
 		$this->roomB = $this->fixtures->resource($schedule, 'Room B');
 		$this->elsewhere = $this->fixtures->resource($other, 'Elsewhere');
-		Server::get(PermissionService::class)->setAdminGroups(AdminScope::Schedule, $schedule->getId(), [self::$testUsers->groupId('facility')]);
+		Server::get(PermissionService::class)->setAdmins(AdminScope::Schedule, $schedule->getId(), [self::$testUsers->groupId('facility')]);
 
 		$this->listener = function (Event $event): void {
 			if ($event instanceof ReservationEvent) {

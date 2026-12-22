@@ -31,6 +31,7 @@ final class ScheduleSerializer {
 	public function schedule(Schedule $schedule): array {
 		return [
 			'id' => $schedule->getId(),
+			'areaId' => $schedule->getAreaId(),
 			'name' => $schedule->getName(),
 			'description' => $schedule->getDescription(),
 			'timezone' => $schedule->getTimezone(),

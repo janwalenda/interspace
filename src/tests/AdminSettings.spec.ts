@@ -11,10 +11,10 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import AccessoryEditor from '../components/admin/AccessoryEditor.vue'
+import AdminPicker from '../components/admin/AdminPicker.vue'
 import AdminSettings from '../components/admin/AdminSettings.vue'
 import AttributeEditor from '../components/admin/AttributeEditor.vue'
 import BlackoutEditor from '../components/admin/BlackoutEditor.vue'
-import GroupPicker from '../components/admin/GroupPicker.vue'
 import QuotaEditor from '../components/admin/QuotaEditor.vue'
 import ResourceEditor from '../components/admin/ResourceEditor.vue'
 import ScheduleEditor from '../components/admin/ScheduleEditor.vue'
@@ -29,8 +29,9 @@ const api = vi.hoisted(() => ({
 	resourceTypes: vi.fn(),
 	resourceGroups: vi.fn(),
 	settings: vi.fn(),
-	adminGroups: vi.fn(),
-	setAdminGroups: vi.fn(),
+	admins: vi.fn(),
+	areas: vi.fn(),
+	setAdmins: vi.fn(),
 	updateSettings: vi.fn(),
 	deleteSchedule: vi.fn(),
 	deleteResource: vi.fn(),
@@ -83,7 +84,8 @@ describe('AdminSettings', () => {
 		api.resourceTypes.mockResolvedValue([{ id: 1, name: 'Room', description: 'Meeting rooms' }])
 		api.resourceGroups.mockResolvedValue([])
 		api.settings.mockResolvedValue({ pendingBlocksSlots: true })
-		api.adminGroups.mockResolvedValue({ scope: 'app', scopeId: null, groups: ['facility'] })
+		api.admins.mockResolvedValue({ scope: 'app', scopeId: null, groups: ['facility'], users: [{ id: 'alice', displayName: 'Alice' }] })
+		api.areas.mockResolvedValue([])
 		api.permissions.mockResolvedValue([])
 		api.quotas.mockResolvedValue([
 			{ id: 7, unit: 'hours', amount: 8, period: 'week', groupId: 'staff', scheduleId: null, resourceId: 10 },
@@ -112,7 +114,7 @@ describe('AdminSettings', () => {
 		for (const expected of ['Main building', 'Europe/Berlin, 08:00–18:00, 2 resources', 'Room A', 'Projector', 'hidden', 'needs approval', 'Room', 'Meeting rooms', 'No resource groups yet.']) {
 			expect(text).toContain(expected)
 		}
-		expect(page.findComponent(GroupPicker).props('modelValue')).toEqual(['facility'])
+		expect(page.findComponent(AdminPicker).props('modelValue')).toEqual({ groups: ['facility'], users: [{ id: 'alice', displayName: 'Alice' }] })
 		expect(api.schedule).toHaveBeenCalledWith(1)
 	})
 
@@ -134,16 +136,17 @@ describe('AdminSettings', () => {
 
 	it('saves general settings and administrator groups right away', async () => {
 		api.updateSettings.mockResolvedValue({ pendingBlocksSlots: false })
-		api.setAdminGroups.mockResolvedValue({ scope: 'app', scopeId: null, groups: ['facility', 'it'] })
+		api.setAdmins.mockResolvedValue({ scope: 'app', scopeId: null, groups: ['facility', 'it'], users: [] })
 		const page = await mountPage()
 
 		page.findComponent(NcCheckboxRadioSwitch).vm.$emit('update:modelValue', false)
-		page.findComponent(GroupPicker).vm.$emit('update:modelValue', ['facility', 'it'])
+		page.findComponent(AdminPicker).vm.$emit('update:modelValue', { groups: ['facility', 'it'], users: [] })
 		await flushPromises()
 
 		expect(api.updateSettings).toHaveBeenCalledWith({ pendingBlocksSlots: false })
-		expect(api.setAdminGroups).toHaveBeenCalledWith('app', null, ['facility', 'it'])
-		expect(useAdminStore().appAdminGroups).toEqual(['facility', 'it'])
+		expect(api.setAdmins).toHaveBeenCalledWith('app', null, { groups: ['facility', 'it'], users: [] })
+		expect(useAdminStore().appAdmins).toEqual({ groups: ['facility', 'it'], users: [] })
+		expect(useAdminStore().isAppAdmin).toBe(true)
 		expect(dialogs.showSuccess).toHaveBeenCalledTimes(2)
 	})
 

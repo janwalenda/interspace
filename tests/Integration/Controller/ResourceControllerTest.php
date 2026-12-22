@@ -56,7 +56,7 @@ final class ResourceControllerTest extends DatabaseTestCase {
 		parent::setUp();
 		$this->controller = Server::get(ResourceController::class);
 		$this->schedule = $this->fixtures->schedule();
-		Server::get(PermissionService::class)->setAdminGroups(AdminScope::Schedule, $this->schedule->getId(), [self::$testUsers->groupId('facility')]);
+		Server::get(PermissionService::class)->setAdmins(AdminScope::Schedule, $this->schedule->getId(), [self::$testUsers->groupId('facility')]);
 	}
 
 	#[\Override]

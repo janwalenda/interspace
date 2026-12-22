@@ -54,22 +54,30 @@ final class AccessMapperTest extends DatabaseTestCase {
 		self::assertSame([], $mapper->findByResource(self::RESOURCE));
 	}
 
-	public function testAdminAssignmentsByGroupAndScope(): void {
+	public function testAdminAssignmentsByPrincipalAndScope(): void {
 		$mapper = Server::get(AdminAssignmentMapper::class);
-		$appAdmins = $this->admin(AdminScope::App, null, 'it');
-		$scheduleAdmins = $this->admin(AdminScope::Schedule, 5, 'facility');
-		$this->admin(AdminScope::Schedule, 6, 'facility');
-		$this->admin(AdminScope::Resource, 5, 'it');
+		$appAdmins = $this->admin(AdminScope::App, null, PrincipalType::Group, 'it');
+		$scheduleAdmins = $this->admin(AdminScope::Schedule, 5, PrincipalType::Group, 'facility');
+		$scheduleUser = $this->admin(AdminScope::Schedule, 5, PrincipalType::User, 'alice');
+		$this->admin(AdminScope::Schedule, 6, PrincipalType::Group, 'facility');
+		$this->admin(AdminScope::Resource, 5, PrincipalType::Group, 'it');
+		// A user named like a group is not a member of it.
+		$this->admin(AdminScope::Area, 1, PrincipalType::User, 'facility');
 
 		$ids = static fn (array $assignments): array => array_map(static fn (AdminAssignment $a): int => $a->getId(), $assignments);
 		self::assertSame([$appAdmins->getId()], $ids($mapper->findByScope(AdminScope::App)));
-		self::assertSame([$scheduleAdmins->getId()], $ids($mapper->findByScope(AdminScope::Schedule, 5)));
-		self::assertCount(4, $mapper->findByGroups(['it', 'facility', 'unknown']));
-		self::assertCount(2, $mapper->findByGroups(['facility']));
-		self::assertSame([], $mapper->findByGroups([]));
+		// Groups come before users.
+		self::assertSame([$scheduleAdmins->getId(), $scheduleUser->getId()], $ids($mapper->findByScope(AdminScope::Schedule, 5)));
+		self::assertCount(4, $mapper->findForUser('nobody', ['it', 'facility', 'unknown']));
+		self::assertCount(3, $mapper->findForUser('alice', ['facility']));
+		self::assertCount(1, $mapper->findForUser('facility', []));
+		self::assertSame([], $mapper->findForUser('nobody', []));
 
-		self::assertSame(2, $mapper->deleteByGroup('facility'));
-		self::assertCount(2, $mapper->findByGroups(['it', 'facility']));
+		self::assertSame(2, $mapper->deleteByPrincipal(PrincipalType::Group, 'facility'));
+		// Only the user assignment of schedule 5 is left.
+		self::assertSame(1, $mapper->deleteByScope(AdminScope::Schedule, 5) + $mapper->deleteByScope(AdminScope::Schedule, 6));
+		self::assertCount(2, $mapper->findForUser('nobody', ['it', 'facility']));
+		self::assertSame(1, $mapper->deleteByPrincipal(PrincipalType::User, 'facility'));
 	}
 
 	private function permission(int $resourceId, PrincipalType $type, string $principalId, PermissionLevel $level): Permission {
@@ -81,11 +89,12 @@ final class AccessMapperTest extends DatabaseTestCase {
 		return Server::get(PermissionMapper::class)->insert($permission);
 	}
 
-	private function admin(AdminScope $scope, ?int $scopeId, string $groupId): AdminAssignment {
+	private function admin(AdminScope $scope, ?int $scopeId, PrincipalType $type, string $principalId): AdminAssignment {
 		$assignment = new AdminAssignment();
 		$assignment->setAdminScope($scope);
 		$assignment->setScopeId($scopeId);
-		$assignment->setGroupId($groupId);
+		$assignment->setPrincipalTypeEnum($type);
+		$assignment->setPrincipalId($principalId);
 		return Server::get(AdminAssignmentMapper::class)->insert($assignment);
 	}
 }

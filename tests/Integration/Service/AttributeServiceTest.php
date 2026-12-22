@@ -81,7 +81,7 @@ final class AttributeServiceTest extends DatabaseTestCase {
 			'slots' => array_map(static fn (int $start): array => ['startMinute' => $start, 'endMinute' => $start + 60], range(480, 1020, 60)),
 		]));
 		$this->room = $this->fixtures->resource($schedule, 'Board room');
-		Server::get(PermissionService::class)->setAdminGroups(AdminScope::App, null, [self::$testUsers->groupId('facility')]);
+		Server::get(PermissionService::class)->setAdmins(AdminScope::App, null, [self::$testUsers->groupId('facility')]);
 	}
 
 	#[\Override]

@@ -75,7 +75,7 @@ final class ReservationMailerTest extends DatabaseTestCase {
 			'slots' => array_map(static fn (int $start): array => ['startMinute' => $start, 'endMinute' => $start + 60], range(480, 1020, 60)),
 		]));
 		$this->room = $this->fixtures->resource($schedule, 'Board room');
-		Server::get(PermissionService::class)->setAdminGroups(AdminScope::Resource, $this->room->getId(), [self::$testUsers->groupId('facility')]);
+		Server::get(PermissionService::class)->setAdmins(AdminScope::Resource, $this->room->getId(), [self::$testUsers->groupId('facility')]);
 
 		$this->mailer = new CapturingMailer(Server::get(IMailer::class));
 		$logger = $this->createMock(LoggerInterface::class);

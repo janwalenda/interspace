@@ -55,9 +55,11 @@ export function sortSlots(slots: Slot[]): Slot[] {
  * A new schedule with hourly slots during office hours.
  *
  * @param timezone time zone of the administrator
+ * @param areaId area of the new schedule, null for none
  */
-export function newSchedule(timezone: string): ScheduleInput {
+export function newSchedule(timezone: string, areaId: number | null = null): ScheduleInput {
 	return {
+		areaId,
 		name: '',
 		description: null,
 		timezone,
@@ -74,6 +76,7 @@ export function newSchedule(timezone: string): ScheduleInput {
  */
 export function scheduleInputOf(schedule: ScheduleDetails): ScheduleInput {
 	return {
+		areaId: schedule.areaId,
 		name: schedule.name,
 		description: schedule.description,
 		timezone: schedule.timezone,

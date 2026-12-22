@@ -16,6 +16,7 @@ use OCA\Interspace\Db\Schedule;
 use OCA\Interspace\Db\ScheduleMapper;
 use OCA\Interspace\Db\Slot;
 use OCA\Interspace\Db\SlotMapper;
+use OCA\Interspace\Domain\Enum\AdminScope;
 use OCA\Interspace\Domain\Schedule\GeneratedSlot;
 use OCA\Interspace\Domain\Schedule\InvalidSlotLayoutException;
 use OCA\Interspace\Domain\Schedule\SlotDefinition;
@@ -32,7 +33,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IDBConnection;
 
 /**
- * Manages schedules and their slot layouts.
+ * Manages schedules, their slot layouts and the area they belong to.
  */
 final class ScheduleService {
 	use TTransactional;
@@ -46,6 +47,8 @@ final class ScheduleService {
 		private readonly SlotMapper $slots,
 		private readonly BookableResourceMapper $resources,
 		private readonly SlotGenerator $generator,
+		private readonly AreaService $areas,
+		private readonly PermissionService $access,
 		private readonly ITimeFactory $time,
 		private readonly IDBConnection $db,
 	) {
@@ -90,29 +93,41 @@ final class ScheduleService {
 		));
 	}
 
+	/**
+	 * @throws ValidationException for an unknown area
+	 */
 	public function create(ScheduleInput $input): Schedule {
-		return $this->atomic(function () use ($input): Schedule {
+		$this->areas->requireExisting($input->areaId, 'areaId');
+		$schedule = $this->atomic(function () use ($input): Schedule {
 			$schedule = new Schedule();
 			$schedule->setCreatedAt($this->time->getTime());
 			$schedule = $this->schedules->insert($this->apply($schedule, $input));
 			$this->replaceSlots($schedule->getId(), $input->layout);
 			return $schedule;
 		}, $this->db);
+		$this->access->forget();
+		return $schedule;
 	}
 
 	/**
 	 * @throws NotFoundException
+	 * @throws ValidationException for an unknown area
 	 */
 	public function update(int $id, ScheduleInput $input): Schedule {
 		$schedule = $this->find($id);
-		return $this->atomic(function () use ($schedule, $input): Schedule {
+		$this->areas->requireExisting($input->areaId, 'areaId');
+		$schedule = $this->atomic(function () use ($schedule, $input): Schedule {
 			$schedule = $this->schedules->update($this->apply($schedule, $input));
 			$this->replaceSlots($schedule->getId(), $input->layout);
 			return $schedule;
 		}, $this->db);
+		$this->access->forget();
+		return $schedule;
 	}
 
 	/**
+	 * Delete a schedule without resources, together with its slots, quotas and administrators.
+	 *
 	 * @throws NotFoundException
 	 * @throws ConflictException if resources still belong to the schedule
 	 */
@@ -124,8 +139,10 @@ final class ScheduleService {
 		$this->atomic(function () use ($schedule): void {
 			$this->slots->deleteBySchedule($schedule->getId());
 			$this->quotas->deleteBySchedule($schedule->getId());
+			$this->access->removeAdmins(AdminScope::Schedule, $schedule->getId());
 			$this->schedules->delete($schedule);
 		}, $this->db);
+		$this->access->forget();
 	}
 
 	/**
@@ -145,6 +162,7 @@ final class ScheduleService {
 	}
 
 	private function apply(Schedule $schedule, ScheduleInput $input): Schedule {
+		$schedule->setAreaId($input->areaId);
 		$schedule->setName($input->name);
 		$schedule->setDescription($input->description);
 		$schedule->setTimezone($input->timezone);

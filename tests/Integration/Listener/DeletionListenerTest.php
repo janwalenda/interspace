@@ -41,10 +41,12 @@ use PHPUnit\Framework\Attributes\CoversClass;
 final class DeletionListenerTest extends DatabaseTestCase {
 	private const RESOURCE = 7;
 
-	public function testUserDeletionRemovesPermissionsParticipationsTokensCalendarLinksAndWaitlist(): void {
+	public function testUserDeletionRemovesPermissionsAdminAssignmentsParticipationsTokensCalendarLinksAndWaitlist(): void {
 		$this->permission(PrincipalType::User, 'gone');
 		$this->permission(PrincipalType::User, 'stays');
 		$this->permission(PrincipalType::Group, 'gone');
+		$this->admin(PrincipalType::User, 'gone');
+		$this->admin(PrincipalType::Group, 'gone');
 		$series = $this->fixtures->series([], []);
 		$this->participant($series->getId(), 'gone');
 		$this->token('gone');
@@ -70,20 +72,25 @@ final class DeletionListenerTest extends DatabaseTestCase {
 		self::assertSame([], Server::get(CalendarTokenMapper::class)->findByOwner('gone'));
 		self::assertNull(Server::get(CalendarLinkMapper::class)->findBySeries($series->getId()));
 		self::assertSame([], Server::get(WaitlistRequestMapper::class)->findByUser('gone'));
+		self::assertSame([PrincipalType::Group], array_map(
+			static fn (AdminAssignment $a): PrincipalType => $a->getPrincipalTypeEnum(),
+			Server::get(AdminAssignmentMapper::class)->findForUser('gone', ['gone']),
+		));
 	}
 
 	public function testGroupDeletionRemovesPermissionsAndAdminAssignments(): void {
 		$this->permission(PrincipalType::Group, 'gone');
 		$this->permission(PrincipalType::User, 'gone');
-		$admin = new AdminAssignment();
-		$admin->setAdminScope(AdminScope::App);
-		$admin->setGroupId('gone');
-		Server::get(AdminAssignmentMapper::class)->insert($admin);
+		$this->admin(PrincipalType::Group, 'gone');
+		$this->admin(PrincipalType::User, 'gone');
 
 		Server::get(GroupDeletedListener::class)->handle(new GroupDeletedEvent($this->group('gone')));
 
 		self::assertSame(['User:gone'], $this->principals());
-		self::assertSame([], Server::get(AdminAssignmentMapper::class)->findByGroups(['gone']));
+		self::assertSame([PrincipalType::User], array_map(
+			static fn (AdminAssignment $a): PrincipalType => $a->getPrincipalTypeEnum(),
+			Server::get(AdminAssignmentMapper::class)->findForUser('gone', ['gone']),
+		));
 	}
 
 	public function testOtherEventsAreIgnored(): void {
@@ -112,6 +119,15 @@ final class DeletionListenerTest extends DatabaseTestCase {
 		$permission->setPrincipalId($id);
 		$permission->setPermissionLevel(PermissionLevel::Book);
 		Server::get(PermissionMapper::class)->insert($permission);
+	}
+
+	private function admin(PrincipalType $type, string $id): void {
+		$admin = new AdminAssignment();
+		$admin->setAdminScope(AdminScope::Area);
+		$admin->setScopeId(1);
+		$admin->setPrincipalTypeEnum($type);
+		$admin->setPrincipalId($id);
+		Server::get(AdminAssignmentMapper::class)->insert($admin);
 	}
 
 	private function participant(int $seriesId, string $userId): void {

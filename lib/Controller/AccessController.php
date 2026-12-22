@@ -12,6 +12,7 @@ namespace OCA\Interspace\Controller;
 use OCA\Interspace\AppInfo\Application;
 use OCA\Interspace\Db\AdminAssignment;
 use OCA\Interspace\Domain\Enum\AdminScope;
+use OCA\Interspace\Domain\Enum\PrincipalType;
 use OCA\Interspace\Exception\ForbiddenException;
 use OCA\Interspace\Exception\ValidationException;
 use OCA\Interspace\ResponseDefinitions;
@@ -24,9 +25,10 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
+use OCP\IUserManager;
 
 /**
- * The current user's role and the administrator groups of Interspace.
+ * The current user's role and the administrators of Interspace, its areas, schedules and resources.
  *
  * @psalm-import-type InterspaceError from ResponseDefinitions
  * @psalm-import-type InterspaceMe from ResponseDefinitions
@@ -42,12 +44,16 @@ final class AccessController extends OCSController {
 		IRequest $request,
 		private readonly PermissionService $permissions,
 		private readonly UserContext $userContext,
+		private readonly IUserManager $userManager,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
 
 	/**
-	 * Get the current user's role in Interspace
+	 * Get the current user's role in Interspace and what they administer
+	 *
+	 * Schedules include those administered through an area or the app. Resources lists only
+	 * resources administered directly; the resources of administered schedules are not repeated.
 	 *
 	 * @return DataResponse<Http::STATUS_OK, InterspaceMe, array{}>|DataResponse<Http::STATUS_FORBIDDEN, InterspaceError, array{}>
 	 *
@@ -59,30 +65,38 @@ final class AccessController extends OCSController {
 	public function me(): DataResponse {
 		try {
 			$user = $this->userContext->user();
-			return new DataResponse(['userId' => $user->getUID(), 'isAppAdmin' => $this->permissions->isAppAdmin($user)]);
+			$grants = $this->permissions->grants($user);
+			return new DataResponse([
+				'userId' => $user->getUID(),
+				'isAppAdmin' => $grants->app,
+				'canManage' => $grants->administersAnything(),
+				'areas' => $grants->administeredAreaIds(),
+				'schedules' => $this->permissions->administeredScheduleIds($user),
+				'resources' => $grants->directResourceIds(),
+			]);
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		}
 	}
 
 	/**
-	 * Get the administrator groups of a scope
+	 * Get the administrators of a scope
 	 *
-	 * @param string $scope One of "app", "schedule" or "resource"
-	 * @param int|null $scopeId Schedule or resource id; required unless the scope is "app"
+	 * @param string $scope One of "app", "area", "schedule" or "resource"
+	 * @param int|null $scopeId Area, schedule or resource id; required unless the scope is "app"
 	 * @return DataResponse<Http::STATUS_OK, InterspaceAdminGroups, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, InterspaceError, array{}>
 	 *
-	 * 200: Administrator groups
+	 * 200: Administrators
 	 * 400: Unknown scope
-	 * 403: Not an Interspace administrator
+	 * 403: Not an administrator of the scope or one of its parents
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/admins/{scope}')]
-	public function adminGroups(string $scope, ?int $scopeId = null): DataResponse {
+	public function admins(string $scope, ?int $scopeId = null): DataResponse {
 		try {
-			$this->permissions->requireAppAdmin($this->userContext->user());
-			$adminScope = $this->scope($scope);
-			return new DataResponse($this->groupsResponse($adminScope, $scopeId, $this->permissions->adminAssignments($adminScope, $scopeId)));
+			$adminScope = $this->scope($scope, $scopeId);
+			$this->permissions->requireScopeAdmin($this->userContext->user(), $adminScope, $scopeId);
+			return new DataResponse($this->adminsResponse($adminScope, $scopeId, $this->permissions->adminAssignments($adminScope, $scopeId)));
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (ValidationException $e) {
@@ -91,24 +105,26 @@ final class AccessController extends OCSController {
 	}
 
 	/**
-	 * Replace the administrator groups of a scope
+	 * Replace the administrators of a scope
 	 *
-	 * @param string $scope One of "app", "schedule" or "resource"
+	 * @param string $scope One of "app", "area", "schedule" or "resource"
 	 * @param list<string> $groups Nextcloud group ids
-	 * @param int|null $scopeId Schedule or resource id; required unless the scope is "app"
+	 * @param int|null $scopeId Area, schedule or resource id; required unless the scope is "app"
+	 * @param list<string> $users Nextcloud user ids
 	 * @return DataResponse<Http::STATUS_OK, InterspaceAdminGroups, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, InterspaceError, array{}>
 	 *
-	 * 200: Administrator groups replaced
-	 * 400: Unknown scope or group
-	 * 403: Not an Interspace administrator
+	 * 200: Administrators replaced
+	 * 400: Unknown scope, group or user
+	 * 403: Not an administrator of the scope or one of its parents
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'PUT', url: '/api/v1/admins/{scope}')]
-	public function setAdminGroups(string $scope, array $groups, ?int $scopeId = null): DataResponse {
+	public function setAdmins(string $scope, array $groups, ?int $scopeId = null, array $users = []): DataResponse {
 		try {
-			$this->permissions->requireAppAdmin($this->userContext->user());
-			$adminScope = $this->scope($scope);
-			return new DataResponse($this->groupsResponse($adminScope, $scopeId, $this->permissions->setAdminGroups($adminScope, $scopeId, $groups)));
+			$adminScope = $this->scope($scope, $scopeId);
+			$user = $this->userContext->user();
+			$this->permissions->requireScopeAdmin($user, $adminScope, $scopeId);
+			return new DataResponse($this->adminsResponse($adminScope, $scopeId, $this->permissions->setAdmins($adminScope, $scopeId, $groups, $users, $user)));
 		} catch (ForbiddenException $e) {
 			return $this->forbidden($e);
 		} catch (ValidationException $e) {
@@ -119,13 +135,13 @@ final class AccessController extends OCSController {
 	/**
 	 * @throws ValidationException
 	 */
-	private function scope(string $key): AdminScope {
+	private function scope(string $key, ?int $scopeId): AdminScope {
 		$scope = AdminScope::fromKey($key);
 		if ($scope === null) {
-			throw ValidationException::single('scope', self::CODE_UNKNOWN_SCOPE, 'The scope must be "app", "schedule" or "resource"');
+			throw ValidationException::single('scope', self::CODE_UNKNOWN_SCOPE, 'The scope must be "app", "area", "schedule" or "resource"');
 		}
-		if ($scope->needsScopeId() && ($this->request->getParam('scopeId') === null)) {
-			throw ValidationException::single('scopeId', InputReader::CODE_REQUIRED, 'A schedule or resource id is required for this scope');
+		if ($scope->needsScopeId() && $scopeId === null) {
+			throw ValidationException::single('scopeId', InputReader::CODE_REQUIRED, 'An area, schedule or resource id is required for this scope');
 		}
 		return $scope;
 	}
@@ -134,11 +150,22 @@ final class AccessController extends OCSController {
 	 * @param list<AdminAssignment> $assignments
 	 * @return InterspaceAdminGroups
 	 */
-	private function groupsResponse(AdminScope $scope, ?int $scopeId, array $assignments): array {
+	private function adminsResponse(AdminScope $scope, ?int $scopeId, array $assignments): array {
+		$groups = [];
+		$users = [];
+		foreach ($assignments as $assignment) {
+			$id = $assignment->getPrincipalId();
+			if ($assignment->getPrincipalTypeEnum() === PrincipalType::Group) {
+				$groups[] = $id;
+			} else {
+				$users[] = ['id' => $id, 'displayName' => $this->userManager->getDisplayName($id) ?? $id];
+			}
+		}
 		return [
 			'scope' => $scope->key(),
 			'scopeId' => $scope->needsScopeId() ? $scopeId : null,
-			'groups' => array_map(static fn (AdminAssignment $a): string => $a->getGroupId(), $assignments),
+			'groups' => $groups,
+			'users' => $users,
 		];
 	}
 }

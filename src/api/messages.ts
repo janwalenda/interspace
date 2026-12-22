@@ -47,6 +47,8 @@ export function errorText(error: ValidationError): string {
 		case 'waitlist_full': return t('interspace', 'You are already waiting for too many times')
 		case 'immutable': return t('interspace', 'This cannot be changed anymore')
 		case 'cycle': return t('interspace', 'A group cannot be placed inside itself or one of its subgroups')
+		case 'area_cycle': return t('interspace', 'An area cannot be placed inside itself or one of its sub-areas')
+		case 'area_too_deep': return t('interspace', 'Areas cannot be nested this deep')
 		case 'unknown_user':
 		case 'unknown_group':
 		case 'unknown_principal': return t('interspace', 'This user or group does not exist')

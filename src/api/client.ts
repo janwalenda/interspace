@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Accessory, AccessoryInput, AdminGroups, AdminScope, ApiErrorBody, Attribute, AttributeInput, AttributeValues, Blackout, BlackoutConflict, BlackoutConflictMode, BlackoutInput, BlackoutPeriod, BlackoutResult, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Quota, QuotaInput, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion, WaitlistEntry } from './types.ts'
+import type { Accessory, AccessoryInput, AdminAssignments, Admins, AdminScope, ApiErrorBody, Area, AreaInput, Attribute, AttributeInput, AttributeValues, Blackout, BlackoutConflict, BlackoutConflictMode, BlackoutInput, BlackoutPeriod, BlackoutResult, ChangeScope, GeneratedSlot, Me, Occupancy, Permission, Quota, QuotaInput, Reservation, ReservationInput, Resource, ResourceGroup, ResourceInput, ResourceType, Schedule, ScheduleDetails, ScheduleInput, Settings, UserSuggestion, WaitlistEntry } from './types.ts'
 
 import axios, { isAxiosError } from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
@@ -115,8 +115,14 @@ export const api = {
 	createResourceGroup: (name: string, parentId: number | null) => request<ResourceGroup>('post', '/resource-groups', { data: { name, parentId } }),
 	updateResourceGroup: (id: number, name: string, parentId: number | null) => request<ResourceGroup>('put', `/resource-groups/${id}`, { data: { name, parentId } }),
 	deleteResourceGroup: (id: number) => request<void>('delete', `/resource-groups/${id}`),
-	adminGroups: (scope: AdminScope, scopeId: number | null = null) => request<AdminGroups>('get', `/admins/${scope}`, { params: scopeId === null ? {} : { scopeId } }),
-	setAdminGroups: (scope: AdminScope, scopeId: number | null, groups: string[]) => request<AdminGroups>('put', `/admins/${scope}`, { data: scopeId === null ? { groups } : { groups, scopeId } }),
+	admins: (scope: AdminScope, scopeId: number | null = null) => request<AdminAssignments>('get', `/admins/${scope}`, { params: scopeId === null ? {} : { scopeId } }),
+	setAdmins: (scope: AdminScope, scopeId: number | null, admins: Admins) => request<AdminAssignments>('put', `/admins/${scope}`, {
+		data: { groups: admins.groups, users: admins.users.map((user) => user.id), ...(scopeId === null ? {} : { scopeId }) },
+	}),
+	areas: () => request<Area[]>('get', '/areas'),
+	createArea: (input: AreaInput) => request<Area>('post', '/areas', { data: input }),
+	updateArea: (id: number, input: AreaInput) => request<Area>('put', `/areas/${id}`, { data: input }),
+	deleteArea: (id: number) => request<void>('delete', `/areas/${id}`),
 	quotas: () => request<Quota[]>('get', '/quotas'),
 	createQuota: (input: QuotaInput) => request<Quota>('post', '/quotas', { data: input }),
 	updateQuota: (id: number, input: QuotaInput) => request<Quota>('put', `/quotas/${id}`, { data: input }),

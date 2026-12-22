@@ -3,15 +3,15 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { Accessory, AccessoryInput, AdminScope, Attribute, AttributeInput, AttributeValues, Blackout, Permission, Quota, QuotaInput, Resource, ResourceGroup, ResourceInput, ResourceType, ScheduleDetails, ScheduleInput, Settings } from '../api/types.ts'
+import type { Accessory, AccessoryInput, Admins, AdminScope, Area, AreaInput, Attribute, AttributeInput, AttributeValues, Blackout, Permission, Quota, QuotaInput, Resource, ResourceGroup, ResourceInput, ResourceType, ScheduleDetails, ScheduleInput, Settings } from '../api/types.ts'
 
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api } from '../api/client.ts'
 
 /**
- * Everything the administration page manages. Changes go to the server first and are then
- * applied to the local copy with the server's answer.
+ * Everything the administration page and the management view manage. Changes go to the server
+ * first and are then applied to the local copy with the server's answer.
  */
 export const useAdminStore = defineStore('admin', () => {
 	const schedules = ref<ScheduleDetails[]>([])
@@ -19,13 +19,15 @@ export const useAdminStore = defineStore('admin', () => {
 	const types = ref<ResourceType[]>([])
 	const groups = ref<ResourceGroup[]>([])
 	const settings = ref<Settings>({ pendingBlocksSlots: true })
-	const appAdminGroups = ref<string[]>([])
+	const appAdmins = ref<Admins>({ groups: [], users: [] })
+	const areas = ref<Area[]>([])
 	const blackouts = ref<Blackout[]>([])
 	const accessories = ref<Accessory[]>([])
 	const attributes = ref<Attribute[]>([])
 	const quotas = ref<Quota[]>([])
 	const loading = ref(false)
 	const loaded = ref(false)
+	const isAppAdmin = ref(false)
 
 	const byName = <T extends { name: string }>(items: T[]): T[] => [...items].sort((a, b) => a.name.localeCompare(b.name))
 	const sortedSchedules = computed(() => byName(schedules.value))
@@ -36,24 +38,27 @@ export const useAdminStore = defineStore('admin', () => {
 	async function load(): Promise<void> {
 		loading.value = true
 		try {
-			const [scheduleList, resourceList, typeList, groupList, currentSettings, admins, blackoutList, accessoryList, attributeList, quotaList] = await Promise.all([
+			const [scheduleList, resourceList, typeList, groupList, currentSettings, admins, blackoutList, accessoryList, attributeList, quotaList, areaList] = await Promise.all([
 				api.schedules(),
 				api.resources(),
 				api.resourceTypes(),
 				api.resourceGroups(),
 				api.settings(),
-				api.adminGroups('app'),
+				api.admins('app'),
 				api.blackouts(),
 				api.accessories(),
 				api.attributes(),
 				api.quotas(),
+				api.areas(),
 			])
 			schedules.value = await Promise.all(scheduleList.map((schedule) => api.schedule(schedule.id)))
 			resources.value = resourceList
 			types.value = typeList
 			groups.value = groupList
 			settings.value = currentSettings
-			appAdminGroups.value = admins.groups
+			appAdmins.value = { groups: admins.groups, users: admins.users }
+			areas.value = areaList
+			isAppAdmin.value = true
 			blackouts.value = blackoutList
 			accessories.value = accessoryList
 			attributes.value = attributeList
@@ -62,6 +67,51 @@ export const useAdminStore = defineStore('admin', () => {
 		} finally {
 			loading.value = false
 		}
+	}
+
+	/**
+	 * Load what the current user administers for the management view: their areas, schedules and
+	 * resources, plus the catalog their editors need. App-wide settings are not loaded.
+	 */
+	async function loadManagement(): Promise<void> {
+		loading.value = true
+		try {
+			const [me, scheduleList, resourceList, typeList, groupList, accessoryList, attributeList, areaList] = await Promise.all([
+				api.me(),
+				api.schedules(),
+				api.resources(),
+				api.resourceTypes(),
+				api.resourceGroups(),
+				api.accessories(),
+				api.attributes(),
+				api.areas(),
+			])
+			const administered = new Set(me.schedules)
+			const ownResources = new Set(me.resources)
+			schedules.value = await Promise.all(scheduleList
+				.filter((schedule) => administered.has(schedule.id))
+				.map((schedule) => api.schedule(schedule.id)))
+			resources.value = resourceList.filter((resource) => administered.has(resource.scheduleId) || ownResources.has(resource.id))
+			types.value = typeList
+			groups.value = groupList
+			accessories.value = accessoryList
+			attributes.value = attributeList
+			areas.value = areaList
+			isAppAdmin.value = me.isAppAdmin
+			loaded.value = true
+		} finally {
+			loading.value = false
+		}
+	}
+
+	/**
+	 * Whether the user may create, move and delete schedules and areas in an area. Outside of any
+	 * area (null) only app administrators may.
+	 *
+	 * @param areaId ID of the area, null for none
+	 */
+	function maySetUpIn(areaId: number | null): boolean {
+		return areaId === null ? isAppAdmin.value : areas.value.some((area) => area.id === areaId && area.canEdit)
 	}
 
 	/**
@@ -101,6 +151,26 @@ export const useAdminStore = defineStore('admin', () => {
 	async function deleteSchedule(id: number): Promise<void> {
 		await api.deleteSchedule(id)
 		schedules.value = schedules.value.filter((schedule) => schedule.id !== id)
+	}
+
+	/**
+	 * Create an area, or update it when an ID is given.
+	 *
+	 * @param id ID of the area to update, null to create one
+	 * @param input the area
+	 */
+	async function saveArea(id: number | null, input: AreaInput): Promise<Area> {
+		const saved = id === null ? await api.createArea(input) : await api.updateArea(id, input)
+		areas.value = upsert(areas.value, saved)
+		return saved
+	}
+
+	/**
+	 * @param id ID of the area
+	 */
+	async function deleteArea(id: number): Promise<void> {
+		await api.deleteArea(id)
+		areas.value = areas.value.filter((area) => area.id !== id)
 	}
 
 	/**
@@ -257,18 +327,19 @@ export const useAdminStore = defineStore('admin', () => {
 	}
 
 	/**
-	 * Replace the administrator groups of a scope.
+	 * Replace the administrators of a scope.
 	 *
-	 * @param scope app, schedule or resource
-	 * @param scopeId schedule or resource ID, null for the app
-	 * @param groupIds Nextcloud group IDs
+	 * @param scope app, area, schedule or resource
+	 * @param scopeId area, schedule or resource ID, null for the app
+	 * @param admins Nextcloud groups and users
 	 */
-	async function saveAdminGroups(scope: AdminScope, scopeId: number | null, groupIds: string[]): Promise<string[]> {
-		const saved = await api.setAdminGroups(scope, scopeId, groupIds)
+	async function saveAdmins(scope: AdminScope, scopeId: number | null, admins: Admins): Promise<Admins> {
+		const saved = await api.setAdmins(scope, scopeId, admins)
+		const result = { groups: saved.groups, users: saved.users }
 		if (scope === 'app') {
-			appAdminGroups.value = saved.groups
+			appAdmins.value = result
 		}
-		return saved.groups
+		return result
 	}
 
 	return {
@@ -278,15 +349,21 @@ export const useAdminStore = defineStore('admin', () => {
 		types,
 		groups,
 		settings,
-		appAdminGroups,
+		appAdmins,
+		areas,
 		blackouts,
 		accessories,
 		attributes,
 		quotas,
 		loading,
 		loaded,
+		isAppAdmin,
 		load,
+		maySetUpIn,
+		loadManagement,
 		resourcesOf,
+		saveArea,
+		deleteArea,
 		saveSchedule,
 		deleteSchedule,
 		saveResource,
@@ -297,7 +374,7 @@ export const useAdminStore = defineStore('admin', () => {
 		saveGroup,
 		deleteGroup,
 		saveSettings,
-		saveAdminGroups,
+		saveAdmins,
 		blackoutSaved,
 		deleteBlackout,
 		saveAccessory,
