@@ -85,7 +85,7 @@ final class ApprovalTest extends DatabaseTestCase {
 		$this->room = $this->fixtures->resource($schedule, 'Board room');
 		$this->room->setRequiresApproval(true);
 		Server::get(BookableResourceMapper::class)->update($this->room);
-		Server::get(PermissionService::class)->setAdminGroups(AdminScope::Resource, $this->room->getId(), [self::$testUsers->groupId('facility')]);
+		Server::get(PermissionService::class)->setAdmins(AdminScope::Resource, $this->room->getId(), [self::$testUsers->groupId('facility')]);
 
 		$this->listener = function (Event $event): void {
 			if ($event instanceof ReservationEvent) {

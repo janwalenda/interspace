@@ -40,7 +40,7 @@ final class GroupDeletedListener implements IEventListener {
 		}
 		$groupId = $event->getGroup()->getGID();
 		$this->permissions->deleteByPrincipal(PrincipalType::Group, $groupId);
-		$this->admins->deleteByGroup($groupId);
+		$this->admins->deleteByPrincipal(PrincipalType::Group, $groupId);
 		$this->quotas->deleteByGroup($groupId);
 	}
 }

@@ -14,6 +14,7 @@ import NcColorPicker from '@nextcloud/vue/components/NcColorPicker'
 import NcDateTimePickerNative from '@nextcloud/vue/components/NcDateTimePickerNative'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import AdminPicker from '../components/admin/AdminPicker.vue'
 import CatalogList from '../components/admin/CatalogList.vue'
 import GroupPicker from '../components/admin/GroupPicker.vue'
 import PermissionEditor from '../components/admin/PermissionEditor.vue'
@@ -31,8 +32,8 @@ const api = vi.hoisted(() => ({
 	updateResource: vi.fn(),
 	permissions: vi.fn(),
 	setPermissions: vi.fn(),
-	adminGroups: vi.fn(),
-	setAdminGroups: vi.fn(),
+	admins: vi.fn(),
+	setAdmins: vi.fn(),
 	searchUsers: vi.fn(),
 	searchGroups: vi.fn(),
 	createResourceType: vi.fn(),
@@ -112,9 +113,9 @@ beforeEach(() => {
 	for (const mock of [...Object.values(api), ...Object.values(dialogs)]) {
 		mock.mockReset()
 	}
-	api.adminGroups.mockResolvedValue({ scope: 'schedule', scopeId: 1, groups: ['planners'] })
+	api.admins.mockResolvedValue({ scope: 'schedule', scopeId: 1, groups: ['planners'], users: [{ id: 'alice', displayName: 'Alice' }] })
 	api.permissions.mockResolvedValue([{ type: 'group', id: 'staff', level: 'book' }])
-	api.setAdminGroups.mockImplementation((scope: string, scopeId: number, groups: string[]) => Promise.resolve({ scope, scopeId, groups }))
+	api.setAdmins.mockImplementation((scope: string, scopeId: number, admins: { groups: string[], users: unknown[] }) => Promise.resolve({ scope, scopeId, ...admins }))
 	api.setPermissions.mockImplementation((_id: number, permissions: unknown) => Promise.resolve(permissions))
 })
 
@@ -128,7 +129,7 @@ describe('ScheduleEditor', () => {
 		api.createSchedule.mockImplementation((input) => Promise.resolve({ ...input, id: 7 }))
 		const editor = await open(ScheduleEditor)
 
-		expect(api.adminGroups).not.toHaveBeenCalled()
+		expect(api.admins).not.toHaveBeenCalled()
 		field(editor, 'Name').vm.$emit('update:modelValue', ' Annex ')
 		const [from, until] = editor.findAllComponents(NcDateTimePickerNative)
 		from?.vm.$emit('update:modelValue', new Date(2000, 0, 1, 9, 0))
@@ -146,7 +147,7 @@ describe('ScheduleEditor', () => {
 		const slots = api.createSchedule.mock.calls[0]?.[0].slots
 		expect(slots[0]).toMatchObject({ startMinute: 540, endMinute: 660 })
 		expect(slots.at(-1)).toMatchObject({ startMinute: 1260, endMinute: 1380 })
-		expect(api.setAdminGroups).not.toHaveBeenCalled()
+		expect(api.setAdmins).not.toHaveBeenCalled()
 		expect(useAdminStore().schedules).toHaveLength(1)
 		expect(editor.emitted('close')).toHaveLength(1)
 	})
@@ -155,7 +156,7 @@ describe('ScheduleEditor', () => {
 		api.updateSchedule.mockImplementation((id, input) => Promise.resolve({ ...input, id }))
 		const editor = await open(ScheduleEditor, { schedule: office })
 
-		expect(editor.findComponent(GroupPicker).props('modelValue')).toEqual(['planners'])
+		expect(editor.findComponent(AdminPicker).props('modelValue')).toEqual({ groups: ['planners'], users: [{ id: 'alice', displayName: 'Alice' }] })
 		expect(document.querySelectorAll('tbody tr')).toHaveLength(2)
 		// Make the first slot a Monday lunch break from 08:15 to 09:00.
 		select(editor, 'Day of slot 1').vm.$emit('update:modelValue', { id: 1, label: 'Monday' })
@@ -169,7 +170,7 @@ describe('ScheduleEditor', () => {
 		document.querySelector<HTMLButtonElement>('button[aria-label="Remove slot 2"]')?.click()
 		await flushPromises()
 		buttonNamed('Add slot').click()
-		editor.findComponent(GroupPicker).vm.$emit('update:modelValue', [])
+		editor.findComponent(AdminPicker).vm.$emit('update:modelValue', { groups: [], users: [] })
 		await flushPromises()
 		await submit()
 
@@ -179,7 +180,7 @@ describe('ScheduleEditor', () => {
 				{ weekday: 1, startMinute: 495, endMinute: 540, bookable: false, label: 'Lunch' },
 			],
 		}))
-		expect(api.setAdminGroups).toHaveBeenCalledWith('schedule', 1, [])
+		expect(api.setAdmins).toHaveBeenCalledWith('schedule', 1, { groups: [], users: [] })
 	})
 
 	it('shows field errors and other failures', async () => {
@@ -229,7 +230,7 @@ describe('ResourceEditor', () => {
 		expect((add?.props() as { options?: unknown[] }).options).toHaveLength(2)
 		add?.vm.$emit('update:modelValue', { key: 'group:staff', type: 'group', id: 'staff', label: 'Staff' })
 		await flushPromises()
-		editor.findComponent(GroupPicker).vm.$emit('update:modelValue', ['facility'])
+		editor.findComponent(AdminPicker).vm.$emit('update:modelValue', { groups: ['facility'], users: [] })
 		await submit()
 
 		expect(api.createResource).toHaveBeenCalledWith({
@@ -245,12 +246,12 @@ describe('ResourceEditor', () => {
 			requiresApproval: true,
 		})
 		expect(api.setPermissions).toHaveBeenCalledWith(20, [{ type: 'group', id: 'staff', level: 'book' }])
-		expect(api.setAdminGroups).toHaveBeenCalledWith('resource', 20, ['facility'])
+		expect(api.setAdmins).toHaveBeenCalledWith('resource', 20, { groups: ['facility'], users: [] })
 		expect(editor.emitted('close')).toHaveLength(1)
 	})
 
 	it('loads and saves the access of an existing resource', async () => {
-		api.adminGroups.mockResolvedValue({ scope: 'resource', scopeId: 10, groups: ['facility'] })
+		api.admins.mockResolvedValue({ scope: 'resource', scopeId: 10, groups: ['facility'], users: [] })
 		api.updateResource.mockImplementation((id, input) => Promise.resolve({ ...input, id, access: 'book', isAdmin: true }))
 		const editor = await open(ResourceEditor, { resource: resource() })
 

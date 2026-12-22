@@ -9,6 +9,7 @@ Interspace uses Nextcloud's own building blocks:
 - **Users and groups** from Nextcloud for authentication and permissions
 - **Mail** through Nextcloud's mailer (system SMTP)
 - **Calendar**: your reservations in the Calendar app, resources as rooms with free/busy (see [docs/calendar-integration.md](docs/calendar-integration.md))
+- **Delegated administration**: areas with their own administrators (users or groups) who manage their schedules and rooms without being Nextcloud administrators (see [docs/permissions.md](docs/permissions.md))
 
 ## Status
 

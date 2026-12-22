@@ -31,13 +31,14 @@ describe('administration forms', () => {
 
 	it('starts schedules with office hours and copies existing ones', () => {
 		const schedule = newSchedule('Europe/Berlin')
-		expect(schedule).toMatchObject({ name: '', timezone: 'Europe/Berlin', weekStart: 1, daysVisible: 7 })
+		expect(schedule).toMatchObject({ areaId: null, name: '', timezone: 'Europe/Berlin', weekStart: 1, daysVisible: 7 })
+		expect(newSchedule('UTC', 4).areaId).toBe(4)
 		expect(schedule.slots).toHaveLength(10)
 		expect(schedule.slots[0]).toMatchObject({ startMinute: 480, endMinute: 540 })
 
-		const details = { id: 3, name: 'Office', description: null, timezone: 'UTC', weekStart: 7, daysVisible: 5, slots: schedule.slots }
+		const details = { id: 3, areaId: 2, name: 'Office', description: null, timezone: 'UTC', weekStart: 7, daysVisible: 5, slots: schedule.slots }
 		const copy = scheduleInputOf(details)
-		expect(copy).toEqual({ name: 'Office', description: null, timezone: 'UTC', weekStart: 7, daysVisible: 5, slots: schedule.slots })
+		expect(copy).toEqual({ areaId: 2, name: 'Office', description: null, timezone: 'UTC', weekStart: 7, daysVisible: 5, slots: schedule.slots })
 		expect(copy.slots[0]).not.toBe(schedule.slots[0])
 	})
 

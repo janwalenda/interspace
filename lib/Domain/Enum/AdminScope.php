@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace OCA\Interspace\Domain\Enum;
 
 /**
- * What a Nextcloud group administers.
+ * What an administrator (a Nextcloud user or group) administers.
  */
 enum AdminScope: int {
 	use KeyedEnum;
@@ -21,9 +21,11 @@ enum AdminScope: int {
 	case Schedule = 2;
 	/** A single resource. */
 	case Resource = 3;
+	/** An area with its sub-areas, schedules and resources. */
+	case Area = 4;
 
 	/**
-	 * Whether assignments of this scope refer to a schedule or resource id.
+	 * Whether assignments of this scope refer to an area, schedule or resource id.
 	 */
 	public function needsScopeId(): bool {
 		return $this !== self::App;

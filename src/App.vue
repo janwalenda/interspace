@@ -5,7 +5,7 @@
 <script setup lang="ts">
 import type { Occupancy, Reservation, Resource } from './api/types.ts'
 
-import { mdiBellRingOutline, mdiCalendarClock } from '@mdi/js'
+import { mdiBellRingOutline, mdiCalendarClock, mdiOfficeBuildingCogOutline } from '@mdi/js'
 import { showError, showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import { computed, onMounted, ref } from 'vue'
@@ -16,6 +16,7 @@ import NcContent from '@nextcloud/vue/components/NcContent'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import ManagementView from './components/admin/ManagementView.vue'
 import ReservationDialog from './components/ReservationDialog.vue'
 import ReservationSidebar from './components/ReservationSidebar.vue'
 import ScheduleView from './components/ScheduleView.vue'
@@ -29,6 +30,8 @@ const selectedReservation = ref<Occupancy | null>(null)
 const dialog = ref<{ slot: { resourceId: number, start: string, end: string } } | { reservation: Reservation } | null>(null)
 const refreshKey = ref(0)
 const showWaitlist = ref(false)
+/** whether the management view replaces the schedule */
+const managing = ref(false)
 
 const schedule = computed(() => catalog.schedules.find((candidate) => candidate.id === selectedScheduleId.value) ?? null)
 const scheduleResources = computed(() => schedule.value ? catalog.resourcesOf(schedule.value.id) : [])
@@ -41,6 +44,31 @@ const scheduleResources = computed(() => schedule.value ? catalog.resourcesOf(sc
 function selectSchedule(id: number): void {
 	selectedScheduleId.value = id
 	selectedReservation.value = null
+	managing.value = false
+}
+
+/**
+ * Show the management view.
+ */
+function openManagement(): void {
+	managing.value = true
+	selectedReservation.value = null
+}
+
+/**
+ * Load schedules and resources again after they were changed in the management view, so the
+ * navigation lists new schedules right away.
+ */
+async function managementChanged(): Promise<void> {
+	try {
+		await catalog.load()
+		if (!catalog.schedules.some((candidate) => candidate.id === selectedScheduleId.value)) {
+			selectedScheduleId.value = catalog.schedules[0]?.id ?? null
+		}
+		refreshKey.value++
+	} catch {
+		showError(t('interspace', 'Could not load Interspace'))
+	}
 }
 
 /**
@@ -108,7 +136,7 @@ onMounted(async () => {
 					v-for="item in catalog.schedules"
 					:key="item.id"
 					:name="item.name"
-					:active="item.id === selectedScheduleId"
+					:active="!managing && item.id === selectedScheduleId"
 					@click="selectSchedule(item.id)">
 					<template #icon>
 						<NcIconSvgWrapper :path="mdiCalendarClock" />
@@ -117,6 +145,15 @@ onMounted(async () => {
 			</template>
 			<template #footer>
 				<ul class="interspace__footer">
+					<NcAppNavigationItem
+						v-if="catalog.canManage"
+						:name="t('interspace', 'Management')"
+						:active="managing"
+						@click="openManagement">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiOfficeBuildingCogOutline" />
+						</template>
+					</NcAppNavigationItem>
 					<NcAppNavigationItem :name="t('interspace', 'Waitlist')" @click="showWaitlist = true">
 						<template #icon>
 							<NcIconSvgWrapper :path="mdiBellRingOutline" />
@@ -127,7 +164,8 @@ onMounted(async () => {
 		</NcAppNavigation>
 
 		<NcAppContent>
-			<NcLoadingIcon v-if="catalog.loading" :size="44" class="interspace__loading" />
+			<ManagementView v-if="managing" @changed="managementChanged" />
+			<NcLoadingIcon v-else-if="catalog.loading" :size="44" class="interspace__loading" />
 			<ScheduleView
 				v-else-if="schedule"
 				:schedule="schedule"
@@ -139,7 +177,7 @@ onMounted(async () => {
 				v-else-if="catalog.loaded"
 				:name="t('interspace', 'No schedules yet')"
 				:description="catalog.isAppAdmin
-					? t('interspace', 'Create a schedule and resources in the administration settings.')
+					? t('interspace', 'Create a schedule and resources in the management or the administration settings.')
 					: t('interspace', 'An administrator has not set up any schedules yet.')">
 				<template #icon>
 					<NcIconSvgWrapper :path="mdiCalendarClock" />
@@ -148,7 +186,7 @@ onMounted(async () => {
 		</NcAppContent>
 
 		<ReservationSidebar
-			v-if="selectedReservation && schedule"
+			v-if="!managing && selectedReservation && schedule"
 			:occupancy="selectedReservation"
 			:resources="scheduleResources"
 			:timeZone="schedule.timezone"

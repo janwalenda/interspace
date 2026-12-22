@@ -36,4 +36,5 @@ final class Table {
 	public const QUOTAS = 'interspace_quotas';
 	public const REMINDERS_SENT = 'interspace_reminders_sent';
 	public const WAITLIST = 'interspace_waitlist';
+	public const AREAS = 'interspace_areas';
 }

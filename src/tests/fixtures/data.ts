@@ -7,6 +7,7 @@ import type { Accessory, Attribute, GeneratedSlot, Occupancy, Reservation, Resou
 
 export const schedule: Schedule = {
 	id: 1,
+	areaId: null,
 	name: 'Main building',
 	description: null,
 	timezone: 'Europe/Berlin',

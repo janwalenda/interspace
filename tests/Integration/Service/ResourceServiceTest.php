@@ -91,7 +91,7 @@ final class ResourceServiceTest extends DatabaseTestCase {
 	public function testDeleteRemovesPermissionsAndAdminGroups(): void {
 		$resource = $this->fixtures->resource($this->fixtures->schedule());
 		$this->service->setPermissions($resource->getId(), [new PermissionInput(PrincipalType::Group, self::$testUsers->groupId('staff'), PermissionLevel::Book)]);
-		Server::get(PermissionService::class)->setAdminGroups(AdminScope::Resource, $resource->getId(), [self::$testUsers->groupId('staff')]);
+		Server::get(PermissionService::class)->setAdmins(AdminScope::Resource, $resource->getId(), [self::$testUsers->groupId('staff')]);
 
 		$this->service->delete($resource->getId());
 

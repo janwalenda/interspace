@@ -80,7 +80,7 @@ final class QuotaServiceTest extends DatabaseTestCase {
 		$this->room = $this->fixtures->resource($this->office, 'Board room');
 		$this->lab = $this->fixtures->resource($this->office, 'Lab');
 		$this->annexRoom = $this->fixtures->resource($this->schedule('Annex'), 'Annex room');
-		Server::get(PermissionService::class)->setAdminGroups(AdminScope::Schedule, $this->office->getId(), [self::$testUsers->groupId('facility')]);
+		Server::get(PermissionService::class)->setAdmins(AdminScope::Schedule, $this->office->getId(), [self::$testUsers->groupId('facility')]);
 	}
 
 	#[\Override]

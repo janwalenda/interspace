@@ -34,6 +34,7 @@ final class ScheduleSerializerTest extends TestCase {
 
 		self::assertSame([
 			'id' => 4,
+			'areaId' => null,
 			'name' => 'Main',
 			'description' => 'HQ',
 			'timezone' => 'Europe/Berlin',

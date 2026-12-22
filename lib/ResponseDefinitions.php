@@ -50,6 +50,7 @@ namespace OCA\Interspace;
  *
  * @psalm-type InterspaceSchedule = array{
  *     id: int,
+ *     areaId: int|null,
  *     name: string,
  *     description: string|null,
  *     timezone: string,
@@ -232,15 +233,35 @@ namespace OCA\Interspace;
  *     createdAt: string,
  * }
  *
+ * @psalm-type InterspaceArea = array{
+ *     id: int,
+ *     parentId: int|null,
+ *     name: string,
+ *     description: string|null,
+ *     sortOrder: int,
+ *     canEdit: bool,
+ *     canDelete: bool,
+ * }
+ *
  * @psalm-type InterspaceMe = array{
  *     userId: string,
  *     isAppAdmin: bool,
+ *     canManage: bool,
+ *     areas: list<int>,
+ *     schedules: list<int>,
+ *     resources: list<int>,
+ * }
+ *
+ * @psalm-type InterspaceAdminUser = array{
+ *     id: string,
+ *     displayName: string,
  * }
  *
  * @psalm-type InterspaceAdminGroups = array{
  *     scope: string,
  *     scopeId: int|null,
  *     groups: list<string>,
+ *     users: list<InterspaceAdminUser>,
  * }
  *
  * @psalm-api

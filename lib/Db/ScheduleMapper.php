@@ -30,4 +30,32 @@ final class ScheduleMapper extends BaseMapper {
 	public function findAll(): array {
 		return $this->findAllOrderedBy('name');
 	}
+
+	/**
+	 * The area of every schedule.
+	 *
+	 * @return array<int, ?int> schedule id => area id, null for schedules without an area
+	 * @throws Exception
+	 */
+	public function areaIds(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id', 'area_id')->from($this->getTableName());
+		$result = $qb->executeQuery();
+		$areas = [];
+		try {
+			while (($row = $result->fetch()) !== false) {
+				$areas[self::intColumn($row, 'id')] = $row['area_id'] === null ? null : self::intColumn($row, 'area_id');
+			}
+		} finally {
+			$result->closeCursor();
+		}
+		return $areas;
+	}
+
+	/**
+	 * @throws Exception
+	 */
+	public function existsInArea(int $areaId): bool {
+		return $this->existsWhereInt('area_id', $areaId);
+	}
 }

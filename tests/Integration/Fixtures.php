@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\Interspace\Tests\Integration;
 
+use OCA\Interspace\Db\Area;
+use OCA\Interspace\Db\AreaMapper;
 use OCA\Interspace\Db\BookableResource;
 use OCA\Interspace\Db\BookableResourceMapper;
 use OCA\Interspace\Db\Reservation;
@@ -31,8 +33,18 @@ final class Fixtures {
 
 	private int $sequence = 0;
 
-	public function schedule(string $name = 'Main building'): Schedule {
+	public function area(string $name, ?Area $parent = null): Area {
+		$area = new Area();
+		$area->setName($name);
+		$area->setParentId($parent?->getId());
+		$area->setCreatedAt(self::NOW);
+		$area->setUpdatedAt(self::NOW);
+		return Server::get(AreaMapper::class)->insert($area);
+	}
+
+	public function schedule(string $name = 'Main building', ?Area $area = null): Schedule {
 		$schedule = new Schedule();
+		$schedule->setAreaId($area?->getId());
 		$schedule->setName($name);
 		$schedule->setTimezone('Europe/Berlin');
 		$schedule->setCreatedAt(self::NOW);

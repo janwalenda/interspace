@@ -16,10 +16,10 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
 import AccessoryEditor from './AccessoryEditor.vue'
+import AdminPicker from './AdminPicker.vue'
 import AttributeEditor from './AttributeEditor.vue'
 import BlackoutEditor from './BlackoutEditor.vue'
 import CatalogList from './CatalogList.vue'
-import GroupPicker from './GroupPicker.vue'
 import QuotaEditor from './QuotaEditor.vue'
 import ResourceEditor from './ResourceEditor.vue'
 import ScheduleEditor from './ScheduleEditor.vue'
@@ -231,10 +231,10 @@ function quotaScope(quota: Quota): string {
 						@update:modelValue="(value: boolean) => apply(() => admin.saveSettings({ pendingBlocksSlots: value }))">
 						{{ t('interspace', 'Reservations waiting for approval block their time') }}
 					</NcCheckboxRadioSwitch>
-					<GroupPicker
-						:modelValue="admin.appAdminGroups"
-						:label="t('interspace', 'Groups that administer Interspace')"
-						@update:modelValue="(groups) => apply(() => admin.saveAdminGroups('app', null, groups))" />
+					<AdminPicker
+						:modelValue="admin.appAdmins"
+						:label="t('interspace', 'People and groups who administer Interspace')"
+						@update:modelValue="(admins) => apply(() => admin.saveAdmins('app', null, admins))" />
 					<p class="interspace-admin__detail interspace-admin__hint">
 						{{ t('interspace', 'Nextcloud administrators can always administer Interspace.') }}
 					</p>

@@ -14,10 +14,12 @@ use OCP\AppFramework\Db\Entity;
 use OCP\DB\Types;
 
 /**
- * A schedule groups resources and defines time zone and slot layout.
+ * A schedule groups resources and defines time zone and slot layout. It belongs to at most one area.
  *
  * @method string getName()
  * @method void setName(string $name)
+ * @method ?int getAreaId()
+ * @method void setAreaId(?int $areaId)
  * @method ?string getDescription()
  * @method void setDescription(?string $description)
  * @method string getTimezone()
@@ -36,6 +38,7 @@ final class Schedule extends Entity {
 	public const DEFAULT_TIMEZONE = 'UTC';
 
 	protected string $name = '';
+	protected ?int $areaId = null;
 	protected ?string $description = null;
 	protected string $timezone = self::DEFAULT_TIMEZONE;
 	protected int $weekStart = IsoWeekday::Monday->value;
@@ -45,6 +48,7 @@ final class Schedule extends Entity {
 
 	public function __construct() {
 		$this->addType('name', Types::STRING);
+		$this->addType('areaId', Types::INTEGER);
 		$this->addType('description', Types::TEXT);
 		$this->addType('timezone', Types::STRING);
 		$this->addType('weekStart', Types::INTEGER);

@@ -21,6 +21,10 @@ const api = vi.hoisted(() => ({
 	occupancy: vi.fn(),
 	blackoutPeriods: vi.fn(),
 	createReservation: vi.fn(),
+	schedule: vi.fn(),
+	resourceTypes: vi.fn(),
+	resourceGroups: vi.fn(),
+	areas: vi.fn(),
 }))
 const dialogs = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn() }))
 vi.mock('../api/client.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), api }))
@@ -69,6 +73,65 @@ describe('App', () => {
 		expect(wrapper.find('.schedule-view__title').text()).toBe('Main building')
 		expect(wrapper.text()).toContain('Room A')
 		expect(wrapper.text()).not.toContain('Lab')
+	})
+
+	it('offers the management to administrators and lists changed schedules right away', async () => {
+		api.me.mockResolvedValue({ userId: 'district', isAppAdmin: false, canManage: true, areas: [2], schedules: [1], resources: [] })
+		api.schedules.mockResolvedValue([schedule])
+		api.schedule.mockResolvedValue({ ...schedule, slots: [] })
+		api.resources.mockResolvedValue([resource()])
+		api.resourceTypes.mockResolvedValue([])
+		api.resourceGroups.mockResolvedValue([])
+		api.areas.mockResolvedValue([{ id: 2, parentId: null, name: 'District', description: null, sortOrder: 0, canEdit: true, canDelete: false }])
+		const wrapper = await mountApp()
+		const management = wrapper.findAll('a, button').find((element) => element.text() === 'Management')
+		expect(management).toBeDefined()
+
+		await management?.trigger('click')
+		await flushPromises()
+		expect(wrapper.text()).toContain('District')
+		expect(wrapper.find('.schedule-view__title').exists()).toBe(false)
+
+		// A schedule created in the management replaces the deleted one in the navigation.
+		const annex = { ...schedule, id: 3, name: 'Annex' }
+		api.schedules.mockResolvedValue([annex])
+		wrapper.findComponent({ name: 'ManagementView' }).vm.$emit('changed')
+		await flushPromises()
+		const annexItem = wrapper.findAll('a, button').find((element) => element.text() === 'Annex')
+		expect(annexItem).toBeDefined()
+		expect(wrapper.findAll('a, button').some((element) => element.text() === 'Main building')).toBe(false)
+
+		await annexItem?.trigger('click')
+		await flushPromises()
+		expect(wrapper.find('.schedule-view__title').text()).toBe('Annex')
+	})
+
+	it('reports when the schedules cannot be reloaded after a change in the management', async () => {
+		api.me.mockResolvedValue({ userId: 'district', isAppAdmin: false, canManage: true, areas: [], schedules: [], resources: [] })
+		api.schedules.mockResolvedValue([])
+		api.resources.mockResolvedValue([])
+		api.resourceTypes.mockResolvedValue([])
+		api.resourceGroups.mockResolvedValue([])
+		api.areas.mockResolvedValue([])
+		const wrapper = await mountApp()
+		await wrapper.findAll('a, button').find((element) => element.text() === 'Management')?.trigger('click')
+		await flushPromises()
+
+		api.schedules.mockRejectedValue(new Error('offline'))
+		wrapper.findComponent({ name: 'ManagementView' }).vm.$emit('changed')
+		await flushPromises()
+
+		expect(dialogs.showError).toHaveBeenCalledWith('Could not load Interspace')
+	})
+
+	it('hides the management from people who administer nothing', async () => {
+		api.me.mockResolvedValue({ userId: 'alice', isAppAdmin: false, canManage: false, areas: [], schedules: [], resources: [] })
+		api.schedules.mockResolvedValue([schedule])
+		api.resources.mockResolvedValue([])
+
+		const wrapper = await mountApp()
+
+		expect(wrapper.findAll('a, button').some((element) => element.text() === 'Management')).toBe(false)
 	})
 
 	it('explains an empty installation depending on the role', async () => {

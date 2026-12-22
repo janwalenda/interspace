@@ -36,7 +36,29 @@ export type AttributeInput = Omit<Attribute, 'id'>
 export interface Me {
 	userId: string
 	isAppAdmin: boolean
+	/** whether the user administers anything and may open the management view */
+	canManage: boolean
+	/** areas the user administers, directly or through a parent area */
+	areas: number[]
+	/** schedules the user administers, directly or through an area */
+	schedules: number[]
+	/** resources the user administers directly */
+	resources: number[]
 }
+
+export interface Area {
+	id: number
+	parentId: number | null
+	name: string
+	description: string | null
+	sortOrder: number
+	/** whether the user may edit the area, create sub-areas and schedules in it */
+	canEdit: boolean
+	/** whether the user may move or delete the area */
+	canDelete: boolean
+}
+
+export type AreaInput = Pick<Area, 'name' | 'description' | 'parentId' | 'sortOrder'>
 
 export interface Slot {
 	weekday: number | null
@@ -48,6 +70,7 @@ export interface Slot {
 
 export interface Schedule {
 	id: number
+	areaId: number | null
 	name: string
 	description: string | null
 	timezone: string
@@ -223,6 +246,7 @@ export interface ApiErrorBody {
 }
 
 export interface ScheduleInput {
+	areaId: number | null
 	name: string
 	description: string | null
 	timezone: string
@@ -273,12 +297,22 @@ export interface Accessory {
 
 export type AccessoryInput = Omit<Accessory, 'id'>
 
-export type AdminScope = 'app' | 'schedule' | 'resource'
+export type AdminScope = 'app' | 'area' | 'schedule' | 'resource'
 
-export interface AdminGroups {
+export interface AdminUser {
+	id: string
+	displayName: string
+}
+
+/** Nextcloud groups and users administering a scope */
+export interface Admins {
+	groups: string[]
+	users: AdminUser[]
+}
+
+export interface AdminAssignments extends Admins {
 	scope: AdminScope
 	scopeId: number | null
-	groups: string[]
 }
 
 export interface Settings {

@@ -79,8 +79,8 @@ final class BlackoutServiceTest extends DatabaseTestCase {
 		$this->room = $this->fixtures->resource($office, 'Board room');
 		$this->lab = $this->fixtures->resource($office, 'Lab', ResourceStatus::Hidden);
 		$this->annexRoom = $this->fixtures->resource($this->schedule('Annex'), 'Annex room');
-		Server::get(PermissionService::class)->setAdminGroups(AdminScope::Schedule, $office->getId(), [self::$testUsers->groupId('facility')]);
-		Server::get(PermissionService::class)->setAdminGroups(AdminScope::Resource, $this->annexRoom->getId(), [self::$testUsers->groupId('facility')]);
+		Server::get(PermissionService::class)->setAdmins(AdminScope::Schedule, $office->getId(), [self::$testUsers->groupId('facility')]);
+		Server::get(PermissionService::class)->setAdmins(AdminScope::Resource, $this->annexRoom->getId(), [self::$testUsers->groupId('facility')]);
 	}
 
 	#[\Override]

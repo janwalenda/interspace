@@ -59,6 +59,7 @@ export const useCatalogStore = defineStore('catalog', () => {
 	}
 
 	const isAppAdmin = computed(() => me.value?.isAppAdmin ?? false)
+	const canManage = computed(() => me.value?.canManage ?? false)
 
-	return { me, schedules, resources, accessories, attributes, loading, loaded, isAppAdmin, load, resourcesOf, resource }
+	return { me, schedules, resources, accessories, attributes, loading, loaded, isAppAdmin, canManage, load, resourcesOf, resource }
 })

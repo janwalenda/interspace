@@ -34,7 +34,7 @@ final class KeyedEnumTest extends TestCase {
 		self::assertSame(['user', 'group'], PrincipalType::keys());
 		self::assertSame(['approved', 'pending', 'rejected', 'cancelled'], ReservationStatus::keys());
 		self::assertSame(['participant', 'invitee', 'guest'], ParticipantRole::keys());
-		self::assertSame(['app', 'schedule', 'resource'], AdminScope::keys());
+		self::assertSame(['app', 'schedule', 'resource', 'area'], AdminScope::keys());
 	}
 
 	public function testFromKeyRoundTripsAndRejectsUnknownKeys(): void {
