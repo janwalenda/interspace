@@ -122,8 +122,8 @@ final class AttributeServiceTest extends DatabaseTestCase {
 		$this->reservations->update(self::$facility, $first, ChangeScope::All, $this->input([$costCenter => 'AB-123', $internal => 'Invoice sent']));
 		$changed = $this->reservations->update(self::$alice, $first, ChangeScope::All, $this->input([$costCenter => 'CD-456', $internal => 'Overwritten']));
 		self::assertSame([$costCenter => 'CD-456', $internal => 'Invoice sent'], $changed->attributes);
-		self::assertSame([$costCenter => 'CD-456'], $this->reservations->attributesFor(self::$alice, $changed));
-		self::assertSame([$costCenter => 'CD-456', $internal => 'Invoice sent'], $this->reservations->attributesFor(self::$facility, $changed));
+		self::assertSame([['attributeId' => $costCenter, 'value' => 'CD-456']], $this->reservations->attributesFor(self::$alice, $changed));
+		self::assertSame(self::values([$costCenter => 'CD-456', $internal => 'Invoice sent']), $this->reservations->attributesFor(self::$facility, $changed));
 
 		// Without attributes (as for calendar bookings) the stored ones stay and required ones are not enforced.
 		$kept = $this->reservations->update(self::$alice, $first, ChangeScope::All, $this->input(null));
@@ -155,20 +155,25 @@ final class AttributeServiceTest extends DatabaseTestCase {
 		$resources = Server::get(ResourceService::class);
 		$catalog = Server::get(ResourceCatalogService::class);
 
-		$lab = $resources->create($this->resourceInput('Lab'), [$seats => '12', $keyCode => '4711']);
+		$lab = $resources->create($this->resourceInput('Lab'), self::values([$seats => '12', $keyCode => '4711']));
 		self::assertSame([$seats => '12', $keyCode => '4711'], $this->attributes->valuesOf(AttributeEntity::Resource, [$lab->getId()])[$lab->getId()] ?? null);
 		$resources->update($lab->getId(), $this->resourceInput('Lab 2'));
 		self::assertSame([$seats => '12', $keyCode => '4711'], $this->attributes->valuesOf(AttributeEntity::Resource, [$lab->getId()])[$lab->getId()] ?? null);
-		$this->assertErrors([["attributes.{$seats}", AttributeValidator::CODE_PATTERN]], fn () => $resources->update($lab->getId(), $this->resourceInput('Lab'), [$seats => 'many']));
+		$this->assertErrors([["attributes.{$seats}", AttributeValidator::CODE_PATTERN]], fn () => $resources->update($lab->getId(), $this->resourceInput('Lab'), self::values([$seats => 'many'])));
+		// Entries without an attribute ID or value, and attributes listed twice, are rejected.
+		$this->assertErrors(
+			[['attributes.0.attributeId', 'required'], ['attributes.2.attributeId', AttributeService::CODE_DUPLICATE], ['attributes.3.value', 'required']],
+			fn () => $resources->update($lab->getId(), $this->resourceInput('Lab'), [['value' => '1'], ['attributeId' => $seats, 'value' => '1'], ['attributeId' => $seats, 'value' => '2'], ['attributeId' => $keyCode]]),
+		);
 		$resources->delete($lab->getId());
 		self::assertSame([], $this->attributes->valuesOf(AttributeEntity::Resource, [$lab->getId()]));
 
-		$type = $catalog->createType('Room', null, [$floor => 'First']);
+		$type = $catalog->createType('Room', null, self::values([$floor => 'First']));
 		self::assertSame([$floor => 'First'], $this->attributes->valuesOf(AttributeEntity::ResourceType, [$type->getId()])[$type->getId()] ?? null);
-		$catalog->updateType($type->getId(), 'Room', null, [$floor => null]);
+		$catalog->updateType($type->getId(), 'Room', null, self::values([$floor => null]));
 		self::assertSame([], $this->attributes->valuesOf(AttributeEntity::ResourceType, [$type->getId()]));
-		$this->assertErrors([["attributes.{$floor}", AttributeValidator::CODE_OPTION]], fn () => $catalog->createType('Hall', null, [$floor => 'Roof']));
-		$catalog->updateType($type->getId(), 'Room', null, [$floor => 'Ground']);
+		$this->assertErrors([["attributes.{$floor}", AttributeValidator::CODE_OPTION]], fn () => $catalog->createType('Hall', null, self::values([$floor => 'Roof'])));
+		$catalog->updateType($type->getId(), 'Room', null, self::values([$floor => 'Ground']));
 		$catalog->deleteType($type->getId());
 		self::assertSame([], $this->attributes->valuesOf(AttributeEntity::ResourceType, [$type->getId()]));
 	}
@@ -198,8 +203,8 @@ final class AttributeServiceTest extends DatabaseTestCase {
 		self::assertSame(Http::STATUS_BAD_REQUEST, $controller->update($id, 'reservation', 'checkbox', 'Moved')->getStatus());
 		self::assertSame(Http::STATUS_NOT_FOUND, $controller->update(PHP_INT_MAX, 'resource', 'checkbox', 'X')->getStatus());
 
-		$resource = $this->data(Server::get(ResourceController::class)->update($this->room->getId(), $this->room->getScheduleId(), 'Board room', attributes: [$id => true]), Http::STATUS_OK);
-		self::assertSame([$id => true], $resource['attributes'] ?? null);
+		$resource = $this->data(Server::get(ResourceController::class)->update($this->room->getId(), $this->room->getScheduleId(), 'Board room', attributes: [['attributeId' => $id, 'value' => true]]), Http::STATUS_OK);
+		self::assertSame([['attributeId' => $id, 'value' => true]], $resource['attributes'] ?? null);
 		$type = $this->data(Server::get(ResourceCatalogController::class)->createType('Room'), Http::STATUS_CREATED);
 		self::assertSame([], $type['attributes'] ?? null);
 
@@ -209,9 +214,9 @@ final class AttributeServiceTest extends DatabaseTestCase {
 		// Other resources of the instance may be listed as well; look for the test room.
 		$room = array_values(array_filter($listed, fn (mixed $entry): bool => is_array($entry) && ($entry['id'] ?? null) === $this->room->getId()))[0] ?? null;
 		self::assertIsArray($room);
-		self::assertSame([$id => true], $room['attributes'] ?? null);
+		self::assertSame([['attributeId' => $id, 'value' => true]], $room['attributes'] ?? null);
 		self::assertSame([[]], array_column($this->data(Server::get(ResourceCatalogController::class)->types(), Http::STATUS_OK), 'attributes'));
-		$booked = $this->data(Server::get(ReservationController::class)->create([$this->room->getId()], 'Sync', '2027-01-11T10:00:00+01:00', '2027-01-11T11:00:00+01:00', attributes: [PHP_INT_MAX => 'x']), Http::STATUS_BAD_REQUEST);
+		$booked = $this->data(Server::get(ReservationController::class)->create([$this->room->getId()], 'Sync', '2027-01-11T10:00:00+01:00', '2027-01-11T11:00:00+01:00', attributes: [['attributeId' => PHP_INT_MAX, 'value' => 'x']]), Http::STATUS_BAD_REQUEST);
 		self::assertSame('attributes.' . PHP_INT_MAX, $booked['errors'][0]['field'] ?? null);
 		self::assertSame(Http::STATUS_FORBIDDEN, $controller->destroy($id)->getStatus());
 
@@ -250,8 +255,18 @@ final class AttributeServiceTest extends DatabaseTestCase {
 			'start' => "2027-01-11T{$start}:00+01:00",
 			'end' => sprintf('2027-01-11T%02d:00:00+01:00', (int)$hour + 1),
 			'recurrence' => $recurrence,
-			'attributes' => $attributes,
+			'attributes' => $attributes === null ? null : self::values($attributes),
 		]);
+	}
+
+	/**
+	 * Values in their API form.
+	 *
+	 * @param array<int, mixed> $values values keyed by attribute ID
+	 * @return list<array{attributeId: int, value: mixed}>
+	 */
+	private static function values(array $values): array {
+		return array_map(static fn (int $id, mixed $value): array => ['attributeId' => $id, 'value' => $value], array_keys($values), array_values($values));
 	}
 
 	private function resourceInput(string $name): ResourceInput {

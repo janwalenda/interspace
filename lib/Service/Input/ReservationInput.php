@@ -34,7 +34,7 @@ final readonly class ReservationInput {
 	 * @param list<string> $invitees Nextcloud user ids invited
 	 * @param list<GuestInput> $guests external guests
 	 * @param list<AccessoryQuantity> $accessories accessories booked for every occurrence
-	 * @param array<array-key, mixed>|null $attributes custom attribute values, checked by the service; null keeps the stored ones
+	 * @param array<array-key, mixed>|null $attributes custom attribute values as a list of {attributeId, value}, checked by the service; null keeps the stored ones
 	 * @param Reminders|null $reminders when to remind; null keeps the stored reminders
 	 */
 	public function __construct(

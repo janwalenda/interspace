@@ -41,6 +41,7 @@ lib/
 - Dependencies via constructor injection only.
 - Mark classes used only by Nextcloud (controllers, listeners, `Application`) with `@psalm-api` instead of suppressing issues.
 - Prefer `#[Attribute]` routing and `#[OpenAPI]` annotations on controllers.
+- After changing a controller or `lib/ResponseDefinitions.php`, run `composer openapi` and commit the updated `openapi.json`; CI fails on drift.
 
 ## Frontend
 

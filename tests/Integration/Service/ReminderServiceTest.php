@@ -148,7 +148,7 @@ final class ReminderServiceTest extends DatabaseTestCase {
 		$this->assertInvalid(['reminders' => ['beforeEnd' => 24 * 60 + 1]]);
 
 		TestUsers::signIn(self::$alice);
-		$response = Server::get(ReservationController::class)->create([$this->room->getId()], 'Sync', '2027-01-11T10:00:00+01:00', '2027-01-11T11:00:00+01:00', reminders: ['beforeStart' => 15]);
+		$response = Server::get(ReservationController::class)->create([$this->room->getId()], 'Sync', '2027-01-11T10:00:00+01:00', '2027-01-11T11:00:00+01:00', reminders: ['beforeStart' => 15, 'beforeEnd' => null]);
 		self::assertSame(Http::STATUS_CREATED, $response->getStatus());
 		self::assertSame(['beforeStart' => 15, 'beforeEnd' => null], $response->getData()['reminders'] ?? null);
 	}

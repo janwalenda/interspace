@@ -24,7 +24,7 @@ use PHPUnit\Framework\Attributes\CoversTrait;
 #[CoversClass(ScheduleController::class)]
 #[CoversTrait(ErrorResponses::class)]
 final class ScheduleControllerTest extends DatabaseTestCase {
-	private const SLOTS = [['startMinute' => 480, 'endMinute' => 720]];
+	private const SLOTS = [['weekday' => null, 'startMinute' => 480, 'endMinute' => 720, 'label' => null]];
 
 	private static TestUsers $testUsers;
 	private static IUser $admin;

@@ -49,7 +49,7 @@ final class ResourceSerializerTest extends TestCase {
 		$serializer = new ResourceSerializer();
 
 		self::assertSame(['type' => 'group', 'id' => 'staff', 'level' => 'book'], $serializer->permission(Permission::fromRow(['id' => '1', 'resource_id' => '1', 'principal_type' => '2', 'principal_id' => 'staff', 'level' => '2'])));
-		self::assertSame(['id' => 4, 'name' => 'Room', 'description' => null, 'attributes' => [3 => 'Floor plan']], $serializer->type(ResourceType::fromRow(['id' => '4', 'name' => 'Room', 'description' => null]), [3 => 'Floor plan']));
+		self::assertSame(['id' => 4, 'name' => 'Room', 'description' => null, 'attributes' => [['attributeId' => 3, 'value' => 'Floor plan']]], $serializer->type(ResourceType::fromRow(['id' => '4', 'name' => 'Room', 'description' => null]), [['attributeId' => 3, 'value' => 'Floor plan']]));
 		self::assertSame(['id' => 5, 'name' => 'Floor', 'parentId' => 2], $serializer->group(ResourceGroup::fromRow(['id' => '5', 'name' => 'Floor', 'parent_id' => '2'])));
 	}
 }

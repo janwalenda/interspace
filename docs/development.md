@@ -74,6 +74,19 @@ docker compose exec --user www-data -w /var/www/html/custom_apps/interspace app 
 
 Outside Docker, set `NEXTCLOUD_ROOT` to the Nextcloud installation and run `composer test:integration`.
 
+## OpenAPI
+
+`openapi.json` describes every OCS endpoint. It is generated from the controllers' PHPDoc and
+`lib/ResponseDefinitions.php` with [openapi-extractor](https://github.com/nextcloud/openapi-extractor):
+
+```sh
+scripts/composer-docker.sh openapi
+```
+
+Run it after changing a controller or a response type and commit the result: CI fails when
+`openapi.json` is out of date. Maps keyed by IDs cannot be described as JSON objects, so the API sends
+them as lists (for example custom attribute values as `[{attributeId, value}]`).
+
 ## End-to-end tests
 
 Playwright drives a real Chromium against a running Nextcloud with Interspace enabled and some data

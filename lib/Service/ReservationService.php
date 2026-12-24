@@ -141,7 +141,7 @@ final class ReservationService {
 	/**
 	 * Custom attribute values of a series as the user may see them.
 	 *
-	 * @return array<int, string|bool>
+	 * @return list<array{attributeId: int, value: string|bool}>
 	 */
 	public function attributesFor(IUser $user, SeriesSnapshot $snapshot): array {
 		return $this->attributes->present(AttributeEntity::Reservation, $snapshot->attributes, $this->canDecide($user, $snapshot));
