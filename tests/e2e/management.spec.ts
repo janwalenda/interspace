@@ -39,7 +39,8 @@ test('an area administrator sets up a schedule and a room in their area', async 
 		await openInterspace(page)
 		await page.getByRole('link', { name: 'Management' }).or(page.getByRole('button', { name: 'Management' })).first().click()
 		await expect(page.getByRole('heading', { name: 'Management', level: 2 })).toBeVisible()
-		await expect(page.getByText(areaName)).toBeVisible()
+		const tree = page.getByRole('list', { name: 'Areas' })
+		await expect(tree.getByText(areaName)).toBeVisible()
 		// Only app administrators may add top-level areas or delete the area itself.
 		await expect(page.getByRole('button', { name: 'Add area' })).toHaveCount(0)
 		await expect(page.getByRole('button', { name: `Delete ${areaName}` })).toHaveCount(0)
@@ -49,17 +50,19 @@ test('an area administrator sets up a schedule and a room in their area', async 
 		await scheduleDialog.getByLabel('Name', { exact: true }).fill(scheduleName)
 		await scheduleDialog.getByRole('button', { name: 'Save' }).click()
 		await expect(scheduleDialog).toBeHidden()
-		await expect(page.getByText(scheduleName)).toBeVisible()
+		await expect(tree.getByText(scheduleName)).toBeVisible()
+		// The navigation lists the new schedule right away.
+		await expect(page.getByRole('link', { name: scheduleName }).or(page.getByRole('button', { name: scheduleName })).first()).toBeVisible()
 
 		await page.getByRole('button', { name: `Add resource to ${scheduleName}` }).click()
 		const resourceDialog = page.getByRole('dialog', { name: 'New resource' })
 		await resourceDialog.getByLabel('Name', { exact: true }).fill(roomName)
 		await resourceDialog.getByRole('button', { name: 'Save' }).click()
 		await expect(resourceDialog).toBeHidden()
-		await expect(page.getByText(roomName)).toBeVisible()
+		await expect(tree.getByText(roomName)).toBeVisible()
 		await page.screenshot({ path: 'test-results/management.png', fullPage: true })
 
-		// The new schedule shows up for booking once the management is left.
+		// The new schedule can be opened for booking.
 		await page.getByRole('link', { name: scheduleName }).or(page.getByRole('button', { name: scheduleName })).first().click()
 		await expect(page.locator('.schedule-view__title')).toHaveText(scheduleName)
 	} finally {
