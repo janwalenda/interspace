@@ -73,7 +73,7 @@ final class AccessoryController extends OCSController {
 	 * @param string $name Name, e.g. "Projector"
 	 * @param string|null $description Description
 	 * @param int|null $quantity Number in stock; null means unlimited
-	 * @param list<array{resourceId: int, minQuantity?: int|null, maxQuantity?: int|null}> $resources Resources it goes with, with quantity limits per reservation; empty means every resource
+	 * @param list<array{resourceId: int, minQuantity: int|null, maxQuantity: int|null}> $resources Resources it goes with, with quantity limits per reservation; empty means every resource
 	 * @return DataResponse<Http::STATUS_CREATED, InterspaceAccessory, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, InterspaceError, array{}>
 	 *
 	 * 201: Accessory created
@@ -101,7 +101,7 @@ final class AccessoryController extends OCSController {
 	 * @param string $name Name, e.g. "Projector"
 	 * @param string|null $description Description
 	 * @param int|null $quantity Number in stock; null means unlimited
-	 * @param list<array{resourceId: int, minQuantity?: int|null, maxQuantity?: int|null}> $resources Resources it goes with, with quantity limits per reservation; empty means every resource
+	 * @param list<array{resourceId: int, minQuantity: int|null, maxQuantity: int|null}> $resources Resources it goes with, with quantity limits per reservation; empty means every resource
 	 * @return DataResponse<Http::STATUS_OK, InterspaceAccessory, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, InterspaceError, array{}>
 	 *
 	 * 200: Accessory updated; existing reservations keep their quantities

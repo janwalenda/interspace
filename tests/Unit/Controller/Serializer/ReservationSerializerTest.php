@@ -62,12 +62,12 @@ final class ReservationSerializerTest extends TestCase {
 			'invitees' => ['carol'],
 			'guests' => [['email' => 'g@example.com', 'name' => 'Guest']],
 			'accessories' => [['id' => 4, 'quantity' => 2]],
-			'attributes' => [8 => true],
+			'attributes' => [['attributeId' => 8, 'value' => true]],
 			'reminders' => ['beforeStart' => null, 'beforeEnd' => null],
 			'checkIn' => null,
 			'canEdit' => false,
 			'displayNames' => ['alice' => 'Alice Example', 'bob' => 'Bob Example', 'carol' => 'carol'],
-		], $this->serializer()->reservation($second, $snapshot, false, [8 => true]));
+		], $this->serializer()->reservation($second, $snapshot, false, [['attributeId' => 8, 'value' => true]]));
 		self::assertTrue($snapshot->involves('carol'));
 		self::assertTrue($snapshot->involves('alice'));
 		self::assertFalse($snapshot->involves('dave'));

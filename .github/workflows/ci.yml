@@ -33,6 +33,14 @@ jobs:
       - run: composer lint
       - run: composer cs:check
       - run: composer psalm -- --output-format=github
+      - name: Check that openapi.json is up to date
+        run: |
+          composer openapi
+          if [ -n "$(git status --porcelain -- 'openapi*.json')" ]; then
+            git --no-pager diff -- 'openapi*.json' | head -100
+            echo "::error file=openapi.json::openapi.json is out of date. Run 'composer openapi' and commit the result."
+            exit 1
+          fi
 
   php-unit:
     name: PHPUnit unit (PHP ${{ matrix.php }})

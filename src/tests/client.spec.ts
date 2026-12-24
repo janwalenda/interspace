@@ -31,7 +31,7 @@ describe('API client', () => {
 	})
 
 	it('sends changes with their scope and searches Nextcloud users', async () => {
-		axios.request.mockResolvedValue({ data: { ocs: { data: [] } } })
+		axios.request.mockResolvedValue({ data: { ocs: { data: { attributes: [] } } } })
 		const input = { resourceIds: [1], title: 'T', description: null, start: 's', end: 'e', recurrence: null, participants: [], invitees: [], guests: [], accessories: [], attributes: {}, reminders: { beforeStart: null, beforeEnd: null } }
 
 		await api.updateReservation(5, 'all', input)
@@ -40,7 +40,7 @@ describe('API client', () => {
 		await api.createBlackout({ ...input, recurrence: null }, 'cancel')
 
 		expect(axios.request.mock.calls.map(([config]) => [config.method, config.url, config.data, config.params])).toEqual([
-			['put', '/ocs/v2.php/apps/interspace/api/v1/reservations/5', { ...input, scope: 'all' }, undefined],
+			['put', '/ocs/v2.php/apps/interspace/api/v1/reservations/5', { ...input, attributes: [], scope: 'all' }, undefined],
 			['post', '/ocs/v2.php/apps/interspace/api/v1/reservations/5/reject', { reason: null }, undefined],
 			['get', '/ocs/v2.php/core/autocomplete/get', undefined, { search: 'ali', itemType: 'interspace', itemId: '', shareTypes: [0], limit: 10 }],
 			['post', '/ocs/v2.php/apps/interspace/api/v1/blackouts', { ...input, recurrence: null, conflicts: 'cancel' }, undefined],
@@ -72,14 +72,37 @@ describe('API client', () => {
 		await api.createAttribute(input)
 		await api.updateAttribute(3, input)
 		await api.deleteAttribute(3)
-		await api.createResourceType('Room', null, { 3: 'x' })
+		axios.request.mockResolvedValue({ data: { ocs: { data: { id: 1, name: 'Room', description: null, attributes: [{ attributeId: 3, value: 'x' }] } } } })
+		await expect(api.createResourceType('Room', null, { 3: 'x' })).resolves.toEqual({ id: 1, name: 'Room', description: null, attributes: { 3: 'x' } })
 
 		expect(axios.request.mock.calls.map(([config]) => [config.method, config.url, config.data])).toEqual([
 			['get', '/ocs/v2.php/apps/interspace/api/v1/attributes', undefined],
 			['post', '/ocs/v2.php/apps/interspace/api/v1/attributes', input],
 			['put', '/ocs/v2.php/apps/interspace/api/v1/attributes/3', input],
 			['delete', '/ocs/v2.php/apps/interspace/api/v1/attributes/3', undefined],
-			['post', '/ocs/v2.php/apps/interspace/api/v1/resource-types', { name: 'Room', description: null, attributes: { 3: 'x' } }],
+			['post', '/ocs/v2.php/apps/interspace/api/v1/resource-types', { name: 'Room', description: null, attributes: [{ attributeId: 3, value: 'x' }] }],
+		])
+	})
+
+	it('converts attribute values of resources and reservations between lists and maps', async () => {
+		const wire = (id: number) => ({ id, attributes: [{ attributeId: 2, value: true }, { attributeId: 5, value: 'A-1' }] })
+		const values = { 2: true, 5: 'A-1' }
+		axios.request.mockResolvedValueOnce({ data: { ocs: { data: [wire(1)] } } })
+		await expect(api.resources()).resolves.toEqual([{ id: 1, attributes: values }])
+		axios.request.mockResolvedValueOnce({ data: { ocs: { data: [wire(2)] } } })
+		await expect(api.resourceTypes()).resolves.toEqual([{ id: 2, attributes: values }])
+		axios.request.mockResolvedValue({ data: { ocs: { data: wire(3) } } })
+		await expect(api.reservation(3)).resolves.toEqual({ id: 3, attributes: values })
+		await expect(api.checkIn(3)).resolves.toEqual({ id: 3, attributes: values })
+
+		const resource = { scheduleId: 1, name: 'Room', attributes: { 5: null } }
+		// Only the fields that matter here; the client passes the rest on unchanged.
+		await api.createResource(resource as unknown as Parameters<typeof api.createResource>[0])
+		await api.createReservation({ attributes: { 2: false } } as unknown as Parameters<typeof api.createReservation>[0])
+
+		expect(axios.request.mock.calls.slice(-2).map(([config]) => config.data)).toEqual([
+			{ scheduleId: 1, name: 'Room', attributes: [{ attributeId: 5, value: null }] },
+			{ attributes: [{ attributeId: 2, value: false }] },
 		])
 	})
 

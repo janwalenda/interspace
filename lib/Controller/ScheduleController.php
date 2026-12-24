@@ -124,7 +124,7 @@ final class ScheduleController extends OCSController {
 	 *
 	 * @param string $name Name of the schedule
 	 * @param string $timezone IANA time zone, e.g. Europe/Berlin
-	 * @param list<array{weekday?: int|null, startMinute: int, endMinute: int, bookable?: bool, label?: string|null}> $slots Slot layout; minutes from local midnight
+	 * @param list<array{weekday: int|null, startMinute: int, endMinute: int, bookable?: bool, label: string|null}> $slots Slot layout; minutes from local midnight
 	 * @param string|null $description Optional description
 	 * @param int $weekStart First day of the week (ISO, 1 = Monday)
 	 * @param int $daysVisible Number of days shown at once (1-7)
@@ -164,7 +164,7 @@ final class ScheduleController extends OCSController {
 	 * @param int $id ID of the schedule
 	 * @param string $name Name of the schedule
 	 * @param string $timezone IANA time zone, e.g. Europe/Berlin
-	 * @param list<array{weekday?: int|null, startMinute: int, endMinute: int, bookable?: bool, label?: string|null}> $slots Slot layout; minutes from local midnight
+	 * @param list<array{weekday: int|null, startMinute: int, endMinute: int, bookable?: bool, label: string|null}> $slots Slot layout; minutes from local midnight
 	 * @param string|null $description Optional description
 	 * @param int $weekStart First day of the week (ISO, 1 = Monday)
 	 * @param int $daysVisible Number of days shown at once (1-7)

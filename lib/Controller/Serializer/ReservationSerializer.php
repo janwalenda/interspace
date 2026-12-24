@@ -25,6 +25,7 @@ use OCP\IUserManager;
 /**
  * Converts reservations into their API representation. Times are ISO 8601 in UTC.
  *
+ * @psalm-import-type InterspaceAttributeValues from ResponseDefinitions
  * @psalm-import-type InterspaceOccupancy from ResponseDefinitions
  * @psalm-import-type InterspaceReservation from ResponseDefinitions
  */
@@ -58,7 +59,7 @@ final class ReservationSerializer {
 	}
 
 	/**
-	 * @param array<int, string|bool> $attributes custom attribute values the viewer may see
+	 * @param InterspaceAttributeValues $attributes custom attribute values the viewer may see
 	 * @return InterspaceReservation
 	 */
 	public function reservation(Reservation $reservation, SeriesSnapshot $snapshot, bool $canEdit, array $attributes = [], ?CheckInState $checkIn = null): array {
