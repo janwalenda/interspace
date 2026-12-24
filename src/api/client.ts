@@ -18,6 +18,33 @@ interface OcsEnvelope<T> {
 	ocs: { data: T }
 }
 
+/** A custom attribute value as the API sends and receives it. */
+export interface AttributeValueEntry {
+	attributeId: number
+	value: string | boolean | null
+}
+
+/** An entity as the API sends it, with its attribute values as a list. */
+type Wire<T extends { attributes: AttributeValues }> = Omit<T, 'attributes'> & { attributes: AttributeValueEntry[] }
+
+/**
+ * Attribute values as a list for the API.
+ *
+ * @param values values keyed by attribute ID
+ */
+export function attributeEntries(values: AttributeValues): AttributeValueEntry[] {
+	return Object.entries(values).map(([id, value]) => ({ attributeId: Number(id), value }))
+}
+
+/**
+ * An entity from the API with its attribute values keyed by attribute ID.
+ *
+ * @param item the entity as the API sent it
+ */
+function withValues<T extends { attributes: AttributeValues }>(item: Wire<T>): Omit<T, 'attributes'> & { attributes: AttributeValues } {
+	return { ...item, attributes: Object.fromEntries(item.attributes.map((entry) => [entry.attributeId, entry.value])) }
+}
+
 /**
  * An API call failed. Carries the server's error body when there is one.
  */
@@ -77,24 +104,62 @@ async function request<T>(method: 'get' | 'post' | 'put' | 'delete', path: strin
 	return ocs<T>(method, url(path), payload)
 }
 
+/**
+ * A request that answers with a reservation.
+ *
+ * @param method HTTP method
+ * @param path path below the API base
+ * @param payload query parameters and body
+ * @param payload.params query parameters
+ * @param payload.data request body
+ */
+async function reservationRequest(method: 'get' | 'post' | 'put', path: string, payload?: { params?: unknown, data?: unknown }): Promise<Reservation> {
+	return withValues<Reservation>(await request<Wire<Reservation>>(method, path, payload))
+}
+
+/**
+ * A request that sends a resource and answers with the saved one.
+ *
+ * @param method HTTP method
+ * @param path path below the API base
+ * @param input the resource
+ */
+async function saveResource(method: 'post' | 'put', path: string, input: ResourceInput): Promise<Resource> {
+	return withValues<Resource>(await request<Wire<Resource>>(method, path, { data: { ...input, attributes: attributeEntries(input.attributes) } }))
+}
+
+/**
+ * A request that sends a resource type and answers with the saved one.
+ *
+ * @param method HTTP method
+ * @param path path below the API base
+ * @param data the type
+ * @param data.name its name
+ * @param data.description its description
+ * @param data.attributes its attribute values
+ */
+async function saveResourceType(method: 'post' | 'put', path: string, data: { name: string, description: string | null, attributes: AttributeValues }): Promise<ResourceType> {
+	return withValues<ResourceType>(await request<Wire<ResourceType>>(method, path, { data: { ...data, attributes: attributeEntries(data.attributes) } }))
+}
+
 export const api = {
 	me: () => request<Me>('get', '/me'),
 	schedules: () => request<Schedule[]>('get', '/schedules'),
 	schedule: (id: number) => request<ScheduleDetails>('get', `/schedules/${id}`),
 	slots: (scheduleId: number, from: string, days: number) => request<GeneratedSlot[]>('get', `/schedules/${scheduleId}/slots`, { params: { from, days } }),
-	resources: () => request<Resource[]>('get', '/resources'),
+	resources: async (): Promise<Resource[]> => (await request<Wire<Resource>[]>('get', '/resources')).map((resource) => withValues<Resource>(resource)),
 	occupancy: (resourceIds: number[], start: string, end: string) => request<Occupancy[]>('get', '/reservations', { params: { resourceIds, start, end } }),
-	reservation: (id: number) => request<Reservation>('get', `/reservations/${id}`),
-	createReservation: (input: ReservationInput) => request<Reservation>('post', '/reservations', { data: input }),
-	updateReservation: (id: number, scope: ChangeScope, input: ReservationInput) => request<Reservation>('put', `/reservations/${id}`, { data: { ...input, scope } }),
+	reservation: (id: number) => reservationRequest('get', `/reservations/${id}`),
+	createReservation: (input: ReservationInput) => reservationRequest('post', '/reservations', { data: { ...input, attributes: attributeEntries(input.attributes) } }),
+	updateReservation: (id: number, scope: ChangeScope, input: ReservationInput) => reservationRequest('put', `/reservations/${id}`, { data: { ...input, attributes: attributeEntries(input.attributes), scope } }),
 	deleteReservation: (id: number, scope: ChangeScope) => request<void>('delete', `/reservations/${id}`, { params: { scope } }),
-	checkIn: (id: number) => request<Reservation>('post', `/reservations/${id}/check-in`),
-	checkOut: (id: number) => request<Reservation>('post', `/reservations/${id}/check-out`),
+	checkIn: (id: number) => reservationRequest('post', `/reservations/${id}/check-in`),
+	checkOut: (id: number) => reservationRequest('post', `/reservations/${id}/check-out`),
 	waitlist: () => request<WaitlistEntry[]>('get', '/waitlist'),
 	joinWaitlist: (resourceId: number, start: string, end: string) => request<WaitlistEntry>('post', '/waitlist', { data: { resourceId, start, end } }),
 	leaveWaitlist: (id: number) => request<void>('delete', `/waitlist/${id}`),
-	approveReservation: (id: number) => request<Reservation>('post', `/reservations/${id}/approve`),
-	rejectReservation: (id: number, reason: string | null) => request<Reservation>('post', `/reservations/${id}/reject`, { data: { reason } }),
+	approveReservation: (id: number) => reservationRequest('post', `/reservations/${id}/approve`),
+	rejectReservation: (id: number, reason: string | null) => reservationRequest('post', `/reservations/${id}/reject`, { data: { reason } }),
 	searchUsers: (search: string) => autocomplete(search, SHARE_TYPE_USER),
 	searchGroups: (search: string) => autocomplete(search, SHARE_TYPE_GROUP),
 
@@ -102,14 +167,14 @@ export const api = {
 	createSchedule: (input: ScheduleInput) => request<ScheduleDetails>('post', '/schedules', { data: input }),
 	updateSchedule: (id: number, input: ScheduleInput) => request<ScheduleDetails>('put', `/schedules/${id}`, { data: input }),
 	deleteSchedule: (id: number) => request<void>('delete', `/schedules/${id}`),
-	createResource: (input: ResourceInput) => request<Resource>('post', '/resources', { data: input }),
-	updateResource: (id: number, input: ResourceInput) => request<Resource>('put', `/resources/${id}`, { data: input }),
+	createResource: (input: ResourceInput) => saveResource('post', '/resources', input),
+	updateResource: (id: number, input: ResourceInput) => saveResource('put', `/resources/${id}`, input),
 	deleteResource: (id: number) => request<void>('delete', `/resources/${id}`),
 	permissions: (resourceId: number) => request<Permission[]>('get', `/resources/${resourceId}/permissions`),
 	setPermissions: (resourceId: number, permissions: Permission[]) => request<Permission[]>('put', `/resources/${resourceId}/permissions`, { data: { permissions } }),
-	resourceTypes: () => request<ResourceType[]>('get', '/resource-types'),
-	createResourceType: (name: string, description: string | null, attributes: AttributeValues = {}) => request<ResourceType>('post', '/resource-types', { data: { name, description, attributes } }),
-	updateResourceType: (id: number, name: string, description: string | null, attributes: AttributeValues = {}) => request<ResourceType>('put', `/resource-types/${id}`, { data: { name, description, attributes } }),
+	resourceTypes: async (): Promise<ResourceType[]> => (await request<Wire<ResourceType>[]>('get', '/resource-types')).map((type) => withValues<ResourceType>(type)),
+	createResourceType: (name: string, description: string | null, attributes: AttributeValues = {}) => saveResourceType('post', '/resource-types', { name, description, attributes }),
+	updateResourceType: (id: number, name: string, description: string | null, attributes: AttributeValues = {}) => saveResourceType('put', `/resource-types/${id}`, { name, description, attributes }),
 	deleteResourceType: (id: number) => request<void>('delete', `/resource-types/${id}`),
 	resourceGroups: () => request<ResourceGroup[]>('get', '/resource-groups'),
 	createResourceGroup: (name: string, parentId: number | null) => request<ResourceGroup>('post', '/resource-groups', { data: { name, parentId } }),

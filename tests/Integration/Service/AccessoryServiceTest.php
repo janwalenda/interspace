@@ -211,7 +211,7 @@ final class AccessoryServiceTest extends DatabaseTestCase {
 
 	public function testController(): void {
 		$controller = Server::get(AccessoryController::class);
-		$body = ['name' => 'Projector', 'quantity' => 2, 'resources' => [['resourceId' => $this->room->getId(), 'maxQuantity' => 1]]];
+		$body = ['name' => 'Projector', 'quantity' => 2, 'resources' => [['resourceId' => $this->room->getId(), 'minQuantity' => null, 'maxQuantity' => 1]]];
 
 		TestUsers::signIn(self::$alice);
 		self::assertSame(Http::STATUS_FORBIDDEN, $controller->create(...$body)->getStatus());

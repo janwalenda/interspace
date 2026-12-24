@@ -79,7 +79,7 @@ final class ResourceCatalogController extends OCSController {
 	 *
 	 * @param string $name Name of the type
 	 * @param string|null $description Description
-	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID
+	 * @param list<array{attributeId: int, value: string|bool|null}>|null $attributes Custom attribute values
 	 * @return DataResponse<Http::STATUS_CREATED, InterspaceResourceType, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, InterspaceError, array{}>
 	 *
 	 * 201: Resource type created
@@ -106,7 +106,7 @@ final class ResourceCatalogController extends OCSController {
 	 * @param int $id ID of the type
 	 * @param string $name Name of the type
 	 * @param string|null $description Description
-	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID; null keeps the stored ones
+	 * @param list<array{attributeId: int, value: string|bool|null}>|null $attributes Custom attribute values; null keeps the stored ones
 	 * @return DataResponse<Http::STATUS_OK, InterspaceResourceType, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, InterspaceError, array{}>
 	 *
 	 * 200: Resource type updated

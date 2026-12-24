@@ -125,7 +125,7 @@ final class ResourceController extends OCSController {
 	 * @param int|null $autoReleaseAfter Minutes after the start to release reservations nobody checked in to
 	 * @param string|null $color Display color like #0082c9
 	 * @param int|null $sortOrder Position in lists
-	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID
+	 * @param list<array{attributeId: int, value: string|bool|null}>|null $attributes Custom attribute values
 	 * @return DataResponse<Http::STATUS_CREATED, InterspaceResource, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN, InterspaceError, array{}>
 	 *
 	 * 201: Resource created
@@ -202,7 +202,7 @@ final class ResourceController extends OCSController {
 	 * @param int|null $autoReleaseAfter Minutes after the start to release reservations nobody checked in to
 	 * @param string|null $color Display color like #0082c9
 	 * @param int|null $sortOrder Position in lists
-	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID; null keeps the stored ones
+	 * @param list<array{attributeId: int, value: string|bool|null}>|null $attributes Custom attribute values; null keeps the stored ones
 	 * @return DataResponse<Http::STATUS_OK, InterspaceResource, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, InterspaceError, array{}>
 	 *
 	 * 200: Resource updated

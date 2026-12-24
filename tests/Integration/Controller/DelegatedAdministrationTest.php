@@ -27,7 +27,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 #[CoversClass(ScheduleController::class)]
 #[CoversClass(ResourceController::class)]
 final class DelegatedAdministrationTest extends DatabaseTestCase {
-	private const SLOTS = [['startMinute' => 480, 'endMinute' => 720]];
+	private const SLOTS = [['weekday' => null, 'startMinute' => 480, 'endMinute' => 720, 'label' => null]];
 
 	private static TestUsers $testUsers;
 	private static IUser $districtAdmin;

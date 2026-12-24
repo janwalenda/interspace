@@ -26,7 +26,12 @@ namespace OCA\Interspace;
  *     violations?: list<InterspaceViolation>,
  * }
  *
- * @psalm-type InterspaceAttributeValues = array<int, string|bool>
+ * @psalm-type InterspaceAttributeValue = array{
+ *     attributeId: int,
+ *     value: string|bool,
+ * }
+ *
+ * @psalm-type InterspaceAttributeValues = list<InterspaceAttributeValue>
  *
  * @psalm-type InterspaceAttribute = array{
  *     id: int,

@@ -47,7 +47,7 @@ final class ReservationInputTest extends TestCase {
 			'invitees' => ['carol'],
 			'guests' => [['email' => 'Guest@Example.com', 'name' => 'Guest']],
 			'accessories' => [['id' => 4, 'quantity' => 2]],
-			'attributes' => [3 => 'AB-123'],
+			'attributes' => [['attributeId' => 3, 'value' => 'AB-123']],
 		]);
 
 		self::assertSame([3, 1], $input->resourceIds);
@@ -62,9 +62,9 @@ final class ReservationInputTest extends TestCase {
 		self::assertEquals([new AccessoryQuantity(4, 2)], $input->accessories);
 		self::assertSame([4 => 2], $input->accessoryQuantities());
 		self::assertSame([4 => 2], $input->withoutRecurrence()->accessoryQuantities());
-		self::assertSame([3 => 'AB-123'], $input->attributes);
-		self::assertSame([3 => 'AB-123'], $input->withoutRecurrence()->attributes);
-		self::assertSame([3 => 'AB-123'], $input->withAccessories([])->attributes);
+		self::assertSame([['attributeId' => 3, 'value' => 'AB-123']], $input->attributes);
+		self::assertSame([['attributeId' => 3, 'value' => 'AB-123']], $input->withoutRecurrence()->attributes);
+		self::assertSame([['attributeId' => 3, 'value' => 'AB-123']], $input->withAccessories([])->attributes);
 		self::assertNull(ReservationInput::fromArray(self::VALID)->attributes);
 	}
 

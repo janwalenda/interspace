@@ -22,6 +22,7 @@ use OCA\Interspace\Exception\NotFoundException;
 use OCA\Interspace\Exception\ValidationError;
 use OCA\Interspace\Exception\ValidationException;
 use OCA\Interspace\Service\Input\AttributeInput;
+use OCA\Interspace\Service\Input\InputReader;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\TTransactional;
 use OCP\IDBConnection;
@@ -37,6 +38,7 @@ final class AttributeService {
 	use TTransactional;
 
 	public const FIELD = 'attributes';
+	public const CODE_DUPLICATE = 'duplicate';
 	public const CODE_IMMUTABLE = 'immutable';
 
 	private readonly AttributeValidator $validator;
@@ -107,17 +109,19 @@ final class AttributeService {
 	/**
 	 * Validate submitted values. Admin-only values of non-administrators are taken from $stored.
 	 *
-	 * @param array<array-key, mixed>|null $input submitted values; null keeps the stored ones without checking them
+	 * @param array<array-key, mixed>|null $input submitted values as a list of {attributeId, value};
+	 *                                            null keeps the stored ones without checking them
 	 * @param array<int, string> $stored current values of the entity
 	 * @return array<int, string> the values to store
-	 * @throws ValidationException with fields "attributes.{id}"
+	 * @throws ValidationException with fields "attributes.{index}.{key}" for malformed entries and
+	 *                             "attributes.{id}" for invalid values
 	 */
 	public function validate(AttributeEntity $entity, ?array $input, bool $isAdmin, array $stored = []): array {
 		if ($input === null) {
 			return $stored;
 		}
 		$attributes = $this->attributes->findByEntity($entity);
-		$check = $this->validator->check(array_map(static fn (Attribute $a): AttributeDefinition => $a->definition(), $attributes), $input, $isAdmin);
+		$check = $this->validator->check(array_map(static fn (Attribute $a): AttributeDefinition => $a->definition(), $attributes), $this->keyed($input), $isAdmin);
 		$errors = $check->errors;
 		if ($errors !== []) {
 			throw new ValidationException(array_map(
@@ -158,10 +162,10 @@ final class AttributeService {
 	}
 
 	/**
-	 * Values in their API form, without admin-only ones for non-administrators.
+	 * Values in their API form, in attribute order, without admin-only ones for non-administrators.
 	 *
 	 * @param array<int, string> $values stored values keyed by attribute ID
-	 * @return array<int, string|bool>
+	 * @return list<array{attributeId: int, value: string|bool}>
 	 */
 	public function present(AttributeEntity $entity, array $values, bool $isAdmin): array {
 		$result = [];
@@ -170,9 +174,41 @@ final class AttributeService {
 			if ($value === null || ($attribute->getAdminOnly() && !$isAdmin)) {
 				continue;
 			}
-			$result[$attribute->getId()] = $attribute->getAttributeType() === AttributeType::Checkbox ? $value === AttributeValidator::CHECKED : $value;
+			$result[] = [
+				'attributeId' => $attribute->getId(),
+				'value' => $attribute->getAttributeType() === AttributeType::Checkbox ? $value === AttributeValidator::CHECKED : $value,
+			];
 		}
 		return $result;
+	}
+
+	/**
+	 * Submitted values keyed by attribute ID.
+	 *
+	 * @param array<array-key, mixed> $input list of {attributeId, value}
+	 * @return array<array-key, mixed>
+	 * @throws ValidationException for malformed entries and attributes listed more than once
+	 */
+	private function keyed(array $input): array {
+		$reader = new InputReader([self::FIELD => $input]);
+		$seen = [];
+		$valid = [];
+		foreach ($reader->listOfObjects(self::FIELD) as $index => $item) {
+			$entry = new InputReader($item, self::FIELD . ".{$index}.");
+			$id = $entry->requiredInt('attributeId', 1, PHP_INT_MAX);
+			if (!array_key_exists('value', $item)) {
+				$entry->error('value', InputReader::CODE_REQUIRED, 'value is required');
+			} elseif (!$entry->hasErrors() && isset($seen[$id])) {
+				$entry->error('attributeId', self::CODE_DUPLICATE, "Attribute {$id} is listed more than once");
+			}
+			$reader->merge($entry);
+			if (!$entry->hasErrors()) {
+				$seen[$id] = true;
+				$valid[] = $item;
+			}
+		}
+		$reader->throwIfInvalid();
+		return array_column($valid, 'value', 'attributeId');
 	}
 
 	/**

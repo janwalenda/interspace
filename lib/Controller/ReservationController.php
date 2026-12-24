@@ -132,10 +132,10 @@ final class ReservationController extends OCSController {
 	 * @param array<string, mixed>|null $recurrence Recurrence rule, e.g. {"type": "weekly", "interval": 1, "weekdays": [1, 3], "count": 10}
 	 * @param list<string> $participants Nextcloud user ids taking part
 	 * @param list<string> $invitees Nextcloud user ids to invite
-	 * @param list<array{email: string, name?: string|null}> $guests External guests
+	 * @param list<array{email: string, name: string|null}> $guests External guests
 	 * @param list<array{id: int, quantity: int}> $accessories Accessories to book for every occurrence
-	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID; null keeps the stored ones
-	 * @param array{beforeStart?: int|null, beforeEnd?: int|null}|null $reminders Minutes before start and end to remind everybody involved; leave out to keep the stored ones
+	 * @param list<array{attributeId: int, value: string|bool|null}>|null $attributes Custom attribute values; null keeps the stored ones
+	 * @param array{beforeStart: int|null, beforeEnd: int|null}|null $reminders Minutes before start and end to remind everybody involved; leave out to keep the stored ones
 	 * @return DataResponse<Http::STATUS_CREATED, InterspaceReservation, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_CONFLICT, InterspaceError, array{}>
 	 *
 	 * 201: Reservation created; status "pending" if a resource needs approval
@@ -191,10 +191,10 @@ final class ReservationController extends OCSController {
 	 * @param array<string, mixed>|null $recurrence Recurrence rule; ignored for scope "this"
 	 * @param list<string> $participants Nextcloud user ids taking part
 	 * @param list<string> $invitees Nextcloud user ids to invite
-	 * @param list<array{email: string, name?: string|null}> $guests External guests
+	 * @param list<array{email: string, name: string|null}> $guests External guests
 	 * @param list<array{id: int, quantity: int}> $accessories Accessories to book for every occurrence
-	 * @param array<array-key, mixed>|null $attributes Custom attribute values keyed by attribute ID; null keeps the stored ones
-	 * @param array{beforeStart?: int|null, beforeEnd?: int|null}|null $reminders Minutes before start and end to remind everybody involved; leave out to keep the stored ones
+	 * @param list<array{attributeId: int, value: string|bool|null}>|null $attributes Custom attribute values; null keeps the stored ones
+	 * @param array{beforeStart: int|null, beforeEnd: int|null}|null $reminders Minutes before start and end to remind everybody involved; leave out to keep the stored ones
 	 * @return DataResponse<Http::STATUS_OK, InterspaceReservation, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT, InterspaceError, array{}>
 	 *
 	 * 200: Reservation changed; returns the resulting series
