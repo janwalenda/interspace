@@ -32,6 +32,15 @@ final class SeriesResourceMapper extends BaseMapper {
 	}
 
 	/**
+	 * @param list<int> $seriesIds
+	 * @return list<SeriesResource>
+	 * @throws Exception
+	 */
+	public function findBySeriesIds(array $seriesIds): array {
+		return $this->findWhereIntIn('series_id', $seriesIds, 'resource_id');
+	}
+
+	/**
 	 * Whether any reservation series (in any status) books the resource.
 	 *
 	 * @throws Exception

@@ -16,6 +16,7 @@
 * Recurring reservations with conflict detection
 * Permissions based on Nextcloud users and groups
 * Email notifications through the Nextcloud mailer
+* Dashboard widget with upcoming reservations and Nextcloud notifications
 ]]></description>
 	<description lang="de"><![CDATA[Interspace ist eine App zum Buchen von Ressourcen in Nextcloud, inspiriert von LibreBooking.
 
@@ -24,6 +25,7 @@
 * Wiederkehrende Reservierungen mit Konfliktprüfung
 * Berechtigungen über Nextcloud-Benutzer und -Gruppen
 * E-Mail-Benachrichtigungen über den Nextcloud-Mailer
+* Dashboard-Widget mit anstehenden Reservierungen und Nextcloud-Benachrichtigungen
 ]]></description>
 	<version>0.10.0</version>
 	<licence>agpl</licence>

@@ -99,6 +99,38 @@ final class ReservationMapper extends BaseMapper {
 	}
 
 	/**
+	 * Occurrences that have not ended yet, of series the user owns or takes part in, soonest first.
+	 *
+	 * @param list<ReservationStatus> $statuses only series in one of these statuses are returned
+	 * @param int<1, max> $limit
+	 * @return list<Reservation>
+	 * @throws Exception
+	 */
+	public function findUpcomingOf(string $userId, int $now, array $statuses, int $limit): array {
+		if ($statuses === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$user = $qb->createNamedParameter($userId);
+		$qb->selectDistinct(['r.id', 'r.series_id', 'r.starts_at', 'r.ends_at', 'r.checked_in_at', 'r.checked_out_at'])
+			->from(Table::RESERVATIONS, 'r')
+			->innerJoin('r', Table::SERIES, 's', $qb->expr()->eq('s.id', 'r.series_id'))
+			->leftJoin('r', Table::PARTICIPANTS, 'p', $qb->expr()->andX(
+				$qb->expr()->eq('p.series_id', 'r.series_id'),
+				$qb->expr()->eq('p.user_id', $user),
+			))
+			->where($qb->expr()->orX($qb->expr()->eq('s.owner_uid', $user), $qb->expr()->isNotNull('p.id')))
+			->andWhere($qb->expr()->gt('r.ends_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->in('s.status', $qb->createNamedParameter(
+				array_map(static fn (ReservationStatus $status): int => $status->value, $statuses),
+				IQueryBuilder::PARAM_INT_ARRAY,
+			)))
+			->orderBy('r.starts_at')->addOrderBy('r.id')
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * Approved occurrences whose series asks for a reminder that may be due within the horizons.
 	 *
 	 * @param int $now occurrences that started (or ended) before now are left out

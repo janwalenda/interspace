@@ -226,6 +226,7 @@ OC.L10N.register(
         "No resource types yet.": "Noch keine Ressourcentypen.",
         "No resources": "Keine Ressourcen",
         "No schedules yet": "Noch keine Zeitpläne",
+        "No upcoming reservations": "Keine anstehenden Reservierungen",
         "Nobody checked in, so the reservation was released and others can book the time.": "Niemand hat eingecheckt, deshalb ist die Reservierung verfallen und andere können die Zeit buchen.",
         "None": "Keine",
         "Not checked in yet.": "Noch nicht eingecheckt.",
@@ -266,6 +267,7 @@ OC.L10N.register(
         "Reason (sent to the person who booked)": "Grund (wird der buchenden Person geschickt)",
         "Reason, e.g. maintenance": "Grund, z. B. Wartung",
         "Reason, shown to users": "Grund, für Nutzende sichtbar",
+        "Reason: %s": "Grund: %s",
         "Recurring": "Wiederkehrend",
         "Recurring events need an end date or a number of occurrences.": "Wiederkehrende Termine brauchen ein Enddatum oder eine Anzahl von Wiederholungen.",
         "Reference": "Referenz",
@@ -372,6 +374,8 @@ OC.L10N.register(
         "Unknown time zone": "Unbekannte Zeitzone",
         "Until": "Bis",
         "Until a date": "Bis zu einem Datum",
+        "Upcoming reservations": "Anstehende Reservierungen",
+        "Waiting for approval": "Wartet auf Freigabe",
         "Waitlist": "Warteliste",
         "Weekdays": "Wochentage",
         "Weekly": "Wöchentlich",
@@ -575,6 +579,10 @@ OC.L10N.register(
         "{stock}, with every resource": "{stock}, mit jeder Ressource",
         "{time} before": "{time} vorher",
         "{time} before the end": "{time} vor dem Ende",
-        "{time} before the start": "{time} vor dem Beginn"
+        "{time} before the start": "{time} vor dem Beginn",
+        "{user} approved your reservation {reservation}": "{user} hat Ihre Reservierung {reservation} freigegeben",
+        "{user} invited you to {reservation}": "{user} hat Sie zu {reservation} eingeladen",
+        "{user} rejected your reservation {reservation}": "{user} hat Ihre Reservierung {reservation} abgelehnt",
+        "{user} requested {reservation}, which needs your approval": "{user} hat {reservation} angefragt; die Reservierung braucht Ihre Freigabe"
     },
 "nplurals=2; plural=(n != 1);");
